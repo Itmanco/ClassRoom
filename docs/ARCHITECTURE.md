@@ -1,10 +1,13 @@
 # Architecture
 
-**Last verified against source:** 2026-09-06
+**Last verified against source:** 2026-11-30
+**Source checkpoint:** `f42722e` (`main`; documentation-only commit following the `36c6dee` implementation review)
+
+This describes committed source and rules, not a freshly tested or verified production deployment.
 
 ## Overview
 
-Classroom Manager uses a Vue 3 frontend, Firebase Authentication, Cloud Firestore, callable Cloud Functions for privileged account operations, a domain service layer, a framework-independent seating engine, and a client-side Excel export service.
+Classroom Manager uses a Vue 3 frontend, Firebase Authentication, Cloud Firestore, callable Cloud Functions for privileged account, school-settings, student-access, class-update and reservation operations, a domain service layer, a framework-independent seating engine, and a client-side Excel export service.
 
 ```text
 App.vue
@@ -14,12 +17,12 @@ App.vue
 ├── selected class
 └── pages
     ├── Dashboard
-    ├── domain managers
+    ├── role-gated domain managers + Reservations
     ├── Class Workspace
     └── Admin
          │
          ├── client services ────── Firestore
-         ├── callable Functions ─── Admin SDK / privileged writes
+         ├── callable Functions ─── Admin SDK / trusted domain writes
          ├── seating engine ─────── pure JS
          └── XLSX export ────────── client-side workbook generation
 ```
@@ -39,7 +42,7 @@ session = {
 }
 ```
 
-`currentPage` defaults to `dashboard`; `selectedClassId` is cleared when leaving class context or changing schools.
+`currentPage` defaults to `dashboard`; `selectedClassId` is cleared when leaving class context or changing schools. Larger management pages use `defineAsyncComponent` to split initial loading. Navigation and page access are gated by the effective school role (or the global System Admin role).
 
 ## Authentication and account state
 
@@ -95,13 +98,17 @@ student
 
 `SchoolSelector.vue` changes the active school. For a non-System-Admin user, the target school must have a corresponding active membership. Changing schools resets selected class state and returns to Dashboard.
 
-System Admin has global school administration and can observe active schools independently of a school membership. The implementation still contains limited legacy profile-school compatibility during initial loading; that compatibility is not an authorization model.
+System Admin has global school administration and can observe active schools independently of a school membership. Initial System Admin loading still contains limited legacy `profile.schools` compatibility; it is not an authorization model.
+
+Membership document creation enforces `memberId == userUid`; update rules preserve the existing `userUid`. Clients must not infer privilege from the deprecated profile role or school-list fields.
 
 ## Dashboard
 
 `DashboardPage.vue` is the default modern home page.
 
-It subscribes to current-school students, classes, rooms, and courses and displays active counts. Recent Activity and Messages sections currently exist as placeholders and intentionally do not load real activity/message data yet.
+It displays role-aware active summary counts: administrators can see student, class, room and course counts; teachers see student, assigned-class and room counts; students use a dedicated class view rather than general management summaries. Teacher class queries are scoped to assigned classes.
+
+Recent Activity now loads school-scoped, role-aware events through `getDashboardActivity` rather than remaining a placeholder. The Messages/announcements area is still a deliberate placeholder. Student dashboards use trusted `getStudentClassInfo` and `getStudentOwnSeating` callables for their own class details and seating mini-map.
 
 The former `ClassroomPage.vue`, `MyClassroom.vue`, `StudentDesk.vue`, and `classroomService.js` are no longer present in the source tree.
 
@@ -159,15 +166,28 @@ UI checks improve UX, but trusted backend validation / Firestore rules are the s
 
 ## Privileged callable Functions
 
-Current `functions/index.js` exports:
+Representative callable exports in `functions/index.js` (grouped by responsibility):
 
 ```text
-createUser
-getSchoolUsers
-updateManagedUser
-setManagedUserActive
-setSystemRole
+Account/Admin:
+  createUser, getSchoolUsers, updateManagedUser
+  setManagedUserActive, setSystemRole
+Student and teacher access:
+  createStudentAccount, setStudentActive, setStudentAccountActive
+  linkStudentAccount, unlinkStudentAccount
+  getStudentClassInfo, getStudentOwnSeating, getClassTeacherDirectory
+Dashboard:
+  getDashboardActivity
+School settings:
+  updateSchoolTimeZone, saveSchoolOperatingHours
+Reservations:
+  createRoomReservation, createWeeklyRoomReservations
+  cancelRoomReservations, updateRoomReservations
+Class lifecycle:
+  updateClassWithReservations, archiveClassSafely
 ```
+
+This list does not imply that all school-domain mutations have migrated away from client services. Callable authorization and Firestore Rules remain separate enforcement boundaries.
 
 ### `createUser`
 
@@ -199,6 +219,14 @@ System-Admin-only global account archive/reactivate operation. It prevents self-
 ### `setSystemRole`
 
 System-Admin-only system-role change with self-change and last-active-System-Admin protection.
+
+### Student and teacher access callables
+
+Student accounts use trusted creation, activation, linking and unlinking operations. `getStudentClassInfo` and `getStudentOwnSeating` provide student-specific class/seating data without granting direct roster or seating-plan reads. `getClassTeacherDirectory` supplies a scoped teacher directory for class workflows.
+
+### Scheduling and class lifecycle callables
+
+School-wide operating-hours and time-zone settings use validated backend operations. Reservations and weekly series are created, edited or cancelled by authorized callables. `updateClassWithReservations` and `archiveClassSafely` coordinate changes to classes with existing future reservations; the client service exposes preview/apply flows before disruptive class updates.
 
 ## Audit architecture
 
@@ -242,21 +270,22 @@ System Admin Activity Log loads:
 
 and merges/sorts those results. It intentionally does not aggregate all schools in one request/view.
 
+The audit system also covers teacher/student and class/seating workflows, plus school time-zone, operating-hours and reservation changes. Client-created school audit events still exist for authorized operations; audit documents cannot subsequently be modified or deleted by clients. Audit integrity and expanded lifecycle coverage still require review before production.
+
 ## Firestore rule boundary
 
-Current rules correctly enforce important identity/Admin behaviors such as:
+Authorization is enforced in Firestore Rules for direct client access, and again in trusted callable Functions for privileged operations. Current rules distinguish active users, global System Admins, active school members, school administrators, teachers assigned to a class, main teachers, and students resolving their own account link.
 
-- active profile checks for admin helpers
-- System Admin global privilege
-- School Admin membership requirement for Admin membership paths
-- self-membership protection
-- System audit immutability/client-write denial
-- school audit immutability
-- scoped membership collection-group reads
+Current security properties include:
 
-However, several school-owned domain collections (`students`, `buildings`, `rooms`, `courses`, `classes`, enrollments, seating plans) currently allow read/write to any active user. This is a known security gap. The target architecture requires appropriate active school membership/role.
+- Active user and membership checks; cross-school access is not granted merely by signing in.
+- `members/{uid}` creation requires its document ID and `userUid` to match; updates cannot alter that identity.
+- School administrators manage school structure and membership subject to self-protection; teachers can read assigned classes and permitted domain resources rather than administering all school entities.
+- A student's linked record and class/seating information are restricted; student-facing aggregated views use trusted callables.
+- Existing class document updates/deletion and room reservation/series writes are denied to direct clients; reservation-day coordination documents are backend-only.
+- School and system audit history cannot be updated or deleted from clients. System audit creation is backend-only; some school audit creation is allowed for validated clients.
 
-Membership creation/update rules also still need explicit identity invariants (`memberId == userUid`, immutable `userUid`).
+**Remaining security review:** membership mutations still have client-side paths, school audit event creation is not fully backend-exclusive, and legacy `/artifacts/{appId}/students` and `/artifacts/{appId}/classrooms` rules retain broad active-user access. Do not treat the application as fully security-audited.
 
 ## Class context and Class Workspace
 
@@ -276,7 +305,7 @@ ClassWorkspace
 └── SeatingPlanManager
 ```
 
-Leaving the workspace or changing schools clears selected class state.
+Leaving the workspace or changing schools clears selected class state. Class creation and structural edits are school-administrator operations; teachers are restricted to their assigned classes. Class documents store assigned `teacherUids` and a `mainTeacherUid`; the main teacher has additional seating lifecycle permissions. Admin class-period updates use preview/confirmation and backend coordination when existing reservations would be affected.
 
 ## Service layer
 
@@ -286,13 +315,19 @@ Domain Firestore access is separated into services:
 adminUserService.js
 auditLogService.js
 buildingService.js
+classTeacherDirectoryService.js
 classService.js
 courseService.js
 enrollmentService.js
 membershipService.js
+roomReservationService.js
 roomService.js
 schoolService.js
+schoolSettingsService.js
+seatingPlanExportService.js
 seatingPlanService.js
+studentAccountService.js
+studentClassService.js
 studentService.js
 userService.js
 ```
@@ -307,7 +342,7 @@ Typical responsibilities:
 - build client-side audit writes where currently authorized
 - preserve stable IDs
 
-Privileged cross-account operations that require Admin SDK authority belong in callable Functions rather than client services.
+Privileged cross-account operations that require Admin SDK authority belong in callable Functions rather than client services. Reservation services validate client inputs and subscribe to changes, but submit mutations through backend callables. The class service also coordinates changes through reservation-aware callables where needed.
 
 ## Room model and physical layout
 
@@ -322,7 +357,30 @@ back-left
 back-right
 ```
 
-Older room data falls back to `front-left` in UI/service behavior.
+Older room data falls back to `front-left` in UI/service behavior. Scheduling availability is governed by school-wide operating hours rather than a separate independently editable room schedule.
+
+## School scheduling, reservations and time zones
+
+`schools/{schoolId}` owns `timeZone`, `operatingHours` and scheduling state. Operating hours are defined for the seven weekdays, each with zero or more non-overlapping local `HH:mm` intervals; an empty day is closed. `SchoolOperatingHoursEditor.vue` uses `schoolSettingsService.js` and the `saveSchoolOperatingHours` callable. The server checks that changed operating hours do not invalidate future active reservations.
+
+A school time-zone change is blocked after reservation history has been recorded. Scheduling uses school-local dates/times, and the backend validates corresponding timestamps, class/room eligibility, opening hours and conflicts. The former room availability approach must not be described as an independent active booking authority.
+
+```text
+schools/{schoolId}
+├── timeZone / operatingHours / scheduling
+├── classes/{classId}
+│   ├── roomId
+│   └── startDate / endDate
+├── roomReservations/{reservationId}
+├── reservationSeries/{seriesId}
+└── roomReservationDays/{dayId}       # backend conflict coordination
+```
+
+School administrators and System Admins manage reservations from `RoomReservationManager.vue` through `roomReservationService.js`. The UI includes one-off and weekly recurrence creation, notes, a room/day timeline, date navigation, calendars and editing/cancellation of an occurrence or relevant future series occurrences. The room is derived from the selected class rather than independently chosen for the booking.
+
+Weekly reservation dates derive from the class period and selected weekdays, with a 60-occurrence limit. The series is validated before being written; backend transactions coordinate room/day conflicts to avoid double booking. The class update and archive callables protect or explicitly reconcile future active reservations. Historical reservations and audits are preserved rather than silently deleted.
+
+**Not confirmed implemented:** choosing an independent custom start/end date range for a weekly series apart from the class period. Do not infer this feature from existing recurrence support.
 
 ## Seating-plan and Planning Engine boundary
 
@@ -348,7 +406,7 @@ The engine recommends; the teacher selects/adjusts the final plan.
 
 ## Excel export boundary
 
-`seatingPlanExportService.js` receives saved plan/class/room/student data and creates a printable `.xlsx` workbook. It reflects current classroom geometry (whiteboard, teacher position, desk groups, student assignments) without mixing export formatting into Firestore or the recommendation engine.
+`seatingPlanExportService.js` receives saved plan/class/room/student data and creates a printable `.xlsx` workbook (loaded on demand rather than at initial application startup). It reflects current classroom geometry (whiteboard, teacher position, desk groups, student assignments) without mixing export formatting into Firestore or the recommendation engine.
 
 ## Internationalization
 
@@ -377,27 +435,37 @@ firebase emulators:start \
   --export-on-exit=./emulator-data
 ```
 
-`emulator-data/` and `emulator-data.zip` are local ignored artifacts.
+`emulator-data/` and `emulator-data.zip` are local ignored artifacts. These local datasets should not be deleted, reset or migrated without explicit intent.
+
+`tests/firestore/`, `tests/functions/` and `functions/test/` contain authorization, student-seating, operating-hours and reservation regression tests. Their presence does not establish a fresh passing run; lint, build and relevant emulator tests must still be executed before a release.
+
+## Production and deployment boundary
+
+Development remains emulator-first. Vue CLI builds the frontend; GitHub Pages is configured for static hosting, while privileged operations depend on Firebase Cloud Functions. Firebase production rules, composite indexes, callable deployment set and Blaze billing should be reviewed using `FIREBASE_BILLING_RUNBOOK.md` before intentional deployment.
+
+The first production launch is planned to use a **fresh production Firestore dataset**, not a migration of historical emulator or legacy data. This is a deployment strategy, not evidence that production has already been provisioned, deployed or tested.
 
 ## Future architecture
 
-Near-term direction:
+Near-term direction (distinguish remaining work from completed foundations):
 
 ```text
 Security
-├── membership identity/immutability
-├── membership-aware domain rules
-├── trusted membership mutation boundary
-└── automated authorization/audit regression tests
+├── review client-side privileged membership mutation paths
+├── harden school audit integrity and remaining entity coverage
+├── review legacy artifact collection permissions
+└── add more automated authorization/audit regression coverage
 
-Teachers
-├── teacher directory/model
-├── class teacher assignments
-├── main teacher
-└── Class Workspace / export integration
+Teachers / Students
+├── assess dedicated teacher directory and management UX
+├── retain existing class assignments and main teacher semantics
+└── expand class/export workflows only when needed
+
+Scheduling
+└── evaluate custom recurrence date-range requirements
 
 Engineering
-├── tests + CI
-├── lazy loading / bundle review
-└── possible Vue CLI → Vite migration
+├── broader test automation + CI
+├── bundle-performance and lazy-loading follow-up
+└── evaluate Vue CLI → Vite migration separately
 ```

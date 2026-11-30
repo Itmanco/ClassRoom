@@ -570,7 +570,7 @@ docs/ARCHITECTURE.md
 - Cloud Firestore
 - Cloud Functions for Firebase（特権ユーザー管理）
 - Firebase Emulator Suite（Auth / Firestore / Functions）
-- callable Functions およびローカル管理・移行スクリプト用 Firebase Admin SDK
+- callable Functions およびローカル管理スクリプト用 Firebase Admin SDK
 
 ## 座席表 Excel 出力
 
@@ -648,8 +648,7 @@ functions/
 
 scripts/
 ├── createTestSchool.js
-├── exportSchoolStructure.js
-└── migrateStudents.js
+└── exportSchoolStructure.js
 
 docs/
 ├── AI_CONTEXT.md
@@ -663,7 +662,6 @@ docs/
 ├── FIREBASE_BILLING_RUNBOOK.md
 ├── FIRESTORE_SCHEMA.md
 ├── INTERNATIONALIZATION.md
-├── MIGRATION_PROGRESS.md
 ├── PLANNING_ENGINE.md
 ├── PLANNING_ENGINE_ROADMAP.md
 ├── PROJECT_CONTEXT.md
@@ -766,16 +764,6 @@ git check-ignore -v serviceAccountKey.json school-structure.json
 ---
 
 # 🛠️ 管理スクリプト
-
-## 生徒データ移行
-
-```bash
-npm run migrate:students
-```
-
-旧生徒データを現在の学校単位データ構造へ移行するためのスクリプトです。
-
----
 
 ## 学校構造エクスポート
 

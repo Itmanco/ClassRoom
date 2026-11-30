@@ -571,7 +571,7 @@ docs/ARCHITECTURE.md
 - Cloud Firestore
 - Cloud Functions for Firebase
 - Firebase Emulator Suite (Auth / Firestore / Functions)
-- Firebase Admin SDK for callable Functions and local administrative/migration scripts
+- Firebase Admin SDK for callable Functions and local administrative scripts
 
 ## Seating-plan Export
 
@@ -649,8 +649,7 @@ functions/
 
 scripts/
 ├── createTestSchool.js
-├── exportSchoolStructure.js
-└── migrateStudents.js
+└── exportSchoolStructure.js
 
 docs/
 ├── AI_CONTEXT.md
@@ -664,7 +663,6 @@ docs/
 ├── FIREBASE_BILLING_RUNBOOK.md
 ├── FIRESTORE_SCHEMA.md
 ├── INTERNATIONALIZATION.md
-├── MIGRATION_PROGRESS.md
 ├── PLANNING_ENGINE.md
 ├── PLANNING_ENGINE_ROADMAP.md
 ├── PROJECT_CONTEXT.md
@@ -769,18 +767,6 @@ git check-ignore -v serviceAccountKey.json school-structure.json emulator-data/ 
 ---
 
 # 🛠️ Administrative Scripts
-
-## Student Migration
-
-Run:
-
-```bash
-npm run migrate:students
-```
-
-This script is used to migrate legacy student data into the current school-scoped structure.
-
----
 
 ## School Structure Export
 

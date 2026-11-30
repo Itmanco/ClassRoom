@@ -11,7 +11,5 @@ project status and planning are maintained in:
 -   `docs/ARCHITECTURE.md` --- technical architecture
 -   `docs/ROADMAP.md` --- milestone roadmap
 -   `docs/TODO.md` --- actionable engineering backlog
--   `docs/MIGRATION_PROGRESS.md` --- legacy-to-current architecture
-    transition
 
 Do not use the old Phase 1/2/3 checklist as the source of truth.

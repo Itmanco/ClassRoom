@@ -45,7 +45,6 @@ documents may have different verification dates.
 | `AI_CONTEXT.md` | Compact technical context for AI-assisted development, current architecture, security boundaries, and development priorities |
 | `START_NEW_CHAT.md` | Current development handoff, recovery instructions, working conventions, and verification commands |
 | `DECISIONS.md` | Numbered architecture and product decisions, design rationale, and durable engineering principles |
-| `MIGRATION_PROGRESS.md` | Legacy architecture migration, completed modernization, security migration, and remaining work |
 | `CONTRIBUTING.md` | Development workflow, emulator usage, testing, security, commit standards, and documentation practices |
 | `DEVELOPER_PROFILE.md` | Project portfolio narrative, demonstrated engineering skills, and development philosophy |
 | `ClassRoom_Development_Handoff_2026-10-22.md` | Historical development checkpoint for school operating hours and room reservations (2026-10-22) |

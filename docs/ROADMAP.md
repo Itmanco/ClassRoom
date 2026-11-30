@@ -1,6 +1,9 @@
 # Classroom Manager Roadmap
 
-**Last reviewed:** 2026-09-06
+**Last reviewed against source:** 2026-11-30
+**Source checkpoint:** `cf8eec9` (`main`; documentation commits following the `36c6dee` implementation review)
+
+Checkboxes distinguish **implemented in committed source** from **remaining work**; they are not a claim that all regression tests recently passed or that the application is deployed. Historical milestones belong in `CHANGELOG.md`, while granular executable tasks belong in `TODO.md`.
 
 ## Vision
 
@@ -85,39 +88,67 @@ Build a bilingual, explainable school/classroom management platform that keeps o
 - [x] Zero-membership system audit fallback
 - [x] Firebase Auth / Firestore / Functions emulator workflow
 
-## Current milestone — authorization boundary hardening
+### Authorization, teacher ownership and student accounts (implemented foundations)
 
-Before expanding the next domain, complete the security invariants around school membership:
+- [x] Firestore membership document ID == `userUid` creation invariant
+- [x] Firestore membership `userUid` immutability on update
+- [x] Membership/role-aware rules for school-owned students, buildings, rooms, courses, classes, enrollments and seating plans
+- [x] Class teacher assignment through `teacherUids` and main teacher through `mainTeacherUid`
+- [x] Assigned-teacher class access and main-teacher seating lifecycle permissions
+- [x] Scoped teacher directory callable for class assignment (`getClassTeacherDirectory`)
+- [x] Dedicated student login creation, linking/unlinking, activation/archive lifecycle and restricted own-class/own-seat callables
+- [x] Role-aware Dashboard and recent school activity through `getDashboardActivity`
+- [x] Rule/callable regression **test files** for membership, roles, student seating and class access (not freshly rerun in this review)
 
-- [ ] Enforce membership document ID == `userUid`
-- [ ] Make membership `userUid` immutable
-- [ ] Replace broad active-user rules on school-domain collections with active membership/role-aware rules
+### Scheduling and reservation workflow (implemented foundations)
+
+- [x] School time-zone setting and reservation-history lock
+- [x] School-wide seven-day operating hours and validation against future reservations
+- [x] One-off room reservations with school-local times, class period checks and conflict protection
+- [x] Weekly reservations within class dates, selected weekdays and maximum 60 occurrences
+- [x] Room/day transaction coordination to prevent overlapping reservations
+- [x] Reservation notes, calendar/date navigation and room timeline
+- [x] Single/future-series reservation edit and cancellation workflows
+- [x] Reservation-aware class update preview/apply and safe class archiving
+- [x] Reservation/rule regression **test files** (fresh passing results not verified here)
+
+## Current milestone — pre-release security and verification
+
+The foundational school-domain authorization rules are implemented, but release readiness still requires explicit checks:
+
 - [ ] Move remaining privileged membership writes behind trusted backend authorization where appropriate
-- [ ] Add automated regression tests for cross-school, multi-school, no-school, inactive-account, and role transitions
-- [ ] Add CI for lint/build/tests
+- [ ] Review/limit legacy `/artifacts/` collection read/write permissions
+- [ ] Review client-created school audit records and protect audit integrity end to end
+- [ ] Run and extend emulator regressions for cross-school, multi-school, no-school, inactive-account and role transitions; close identified gaps
+- [ ] Run all relevant callable/rules tests and verify results, not only test-file presence
+- [ ] Add CI for lint, build and critical automated tests
+- [ ] Complete production security/rules/index/Functions review before launch
 
-## Next product milestone — Teachers
+## Teachers and student access — remaining product work
 
-- [ ] Define teacher Firestore model
-- [ ] Add teacher directory/management
-- [ ] Assign one or more teachers to a class
-- [ ] Designate a main teacher
-- [ ] Display teachers in Class Workspace/class details
-- [ ] Use teacher information in Dashboard/class workflows
-- [ ] Resolve the main teacher in Excel export
+The app already uses membership role `teacher`, class `teacherUids`/`mainTeacherUid`, class assignment UI, an authorized teacher directory callable and teacher-scoped Dashboard/Class Workspace. The student login and own-seat flow also exists. This does **not** mean a separate full teacher-management feature is complete.
+
+- [ ] Decide whether a dedicated teacher profile/model beyond school membership is necessary
+- [ ] Decide whether dedicated teacher directory/management screens are needed beyond the class assignment workflow
+- [ ] Review teacher information in Class Workspace and class details for UX completeness
+- [ ] Verify the main-teacher value reaches exported Excel workbooks in the intended user flows; finish any remaining integration
+- [ ] Extend teacher/student access testing for all supported role and lifecycle transitions
 
 ## Dashboard follow-up
 
-The first Dashboard exists. Future work is intentionally incremental:
-
-- [ ] Connect recent class/seating/audit activity when the desired source/scope is defined
-- [ ] Add messages/announcements only with a concrete workflow
-- [ ] Add teacher-related summary information after the Teachers domain exists
+- [x] Role-aware school summary counts and assigned-teacher class views
+- [x] Recent activity via scoped `getDashboardActivity`
+- [x] Student dashboard with own class information and seating mini-map (when a seat is assigned)
+- [ ] Add messages/announcements only after a concrete workflow, permissions and retention policy are agreed
+- [ ] Review additional teacher-related summaries or activity filters based on actual user needs
 
 ## Audit expansion
 
-- [ ] School lifecycle audit events
-- [ ] Course/building/room/class lifecycle audit events
+Existing audit coverage now includes student/user/membership activity, teacher seating/class changes, and server-side school time-zone, operating-hours and reservation changes. Preserve historical event shapes and the rule that the destination follows the affected resource. Coverage across **all** lifecycle operations still needs an event-by-event audit rather than a blanket completed claim.
+
+- [ ] Audit completeness for school create/update/archive/reactivate events
+- [ ] Audit completeness for course/building/room lifecycle events and remaining class lifecycle variants
+- [ ] Verify audit actor/field accuracy across direct-client and backend workflows
 - [ ] Pagination and richer actor/action/entity/date filters
 - [ ] Retention/export policy
 - [ ] Security-event logging only after normal audit integrity is server-hardened
@@ -142,29 +173,38 @@ Only after automated v1 tests:
 
 ## Engineering improvements
 
-- [ ] Unit/component/E2E test strategy
+- [x] Lazy-loading for major management pages and on-demand ExcelJS import
+- [x] Initial authorization, scheduling and student-seating test files
+- [ ] Broader unit/component/E2E test strategy and reliable execution commands
 - [ ] GitHub Actions CI
-- [ ] Lazy-load major pages
-- [ ] Reduce vendor bundle size
+- [ ] Review and reduce remaining vendor bundle size
 - [ ] Reduce unnecessary console logging
 - [ ] Safe dependency vulnerability review
-- [ ] Evaluate Vue CLI → Vite migration
+- [ ] Confirm toolchain/Node compatibility for local, CI and Functions deployment
+- [ ] Evaluate Vue CLI → Vite migration separately
 
-## v1.0 definition
+## Reservation follow-up and scope decisions
 
-A reasonable v1.0 should include:
+- [ ] Decide whether weekly reservation creation needs a custom start/end range independent of class dates; current recurrence uses the class period and does **not** offer an independent range
+- [ ] Verify cancellation/edit behavior and conflict coordination across all documented date and time-zone edge cases
+- [ ] Consider whether dedicated `reservationSeries` documents are needed. Current recurring occurrences share `seriesId`; no separate series documents are created by the inspected Functions implementation
 
-- Stable multi-school/class workflows
-- Membership-aware authorization for school-owned data
-- Complete English/Japanese primary flow
-- Tested Admin/account lifecycle and audit invariants
-- Tested Planning Engine
-- Useful Dashboard foundation
-- Teacher domain sufficient for class ownership/export needs
-- Repeatable deployment
-- Automated coverage for critical workflows
-- Current public documentation
+## v1.0 definition / release acceptance
 
-## Production Functions
+The following are **acceptance criteria**, not claims of completed testing or deployment:
 
-Local development remains emulator-first. Deploy callable Functions only when Blaze is intentionally enabled and the production rules/function set have been reviewed using `FIREBASE_BILLING_RUNBOOK.md`.
+- [ ] Validate multi-school/class workflows and school/teacher/student authorization end to end
+- [ ] Verify primary English/Japanese flows, including remaining auth/service error presentation and Excel labels
+- [ ] Run and record passing Admin/account lifecycle, audit, room reservation and student access regressions
+- [ ] Add/execute Planning Engine v1 tests for historical objectives, determinism and edge cases
+- [ ] Confirm class ownership, teacher assignment and Excel export flows in the UI
+- [ ] Make production rules, indexes, callable set, Auth setup, billing and monitoring reviewable and repeatable
+- [ ] Test a clean initial production dataset/bootstrap; **do not migrate emulator or legacy Firestore data by default**
+- [ ] Verify deployment behavior and access with production-safe test accounts before declaring v1.0 ready
+- [ ] Synchronize public README files, current technical documentation, changelog and developer handoff
+
+## Production Functions and deployment
+
+Development remains emulator-first. The committed code includes significantly more callable Functions than the original user administration set: student accounts, teacher directory, Dashboard activity, school settings, reservations and class lifecycle. Review the **actual current exports** rather than following any old short deployment list.
+
+Deploy Functions only after deliberately enabling Blaze and reviewing security rules, composite indexes, callable deployment targets, billing alerts/monitoring and rollback procedures in `FIREBASE_BILLING_RUNBOOK.md`. Static GitHub Pages hosting does not replace the callable backend. No production provisioning or deployment was verified by this documentation review.

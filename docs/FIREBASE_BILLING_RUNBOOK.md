@@ -1,598 +1,256 @@
 # Firebase Billing Runbook
 
-**Project:** `classroom-b81c6`  
-**Purpose:** Keep Cloud Functions available for the ClassRoom portfolio app while minimizing the risk of unexpected charges.  
-**Default operating mode:** Stay on the **Spark** plan and develop/test locally. Upgrade to **Blaze** only when a real Cloud Functions deployment is needed.
+**Project:** `classroom-b81c6`
+**Last reviewed against source and official Firebase billing guidance:** 2026-11-30
+**Source checkpoint:** `90524fe` (`main`)
+**Purpose:** Operate the ClassRoom Firebase backend with explicit costs, safe local development, and a reviewable production release plan.
 
-> **Important:** Firebase/Google Cloud pricing, quotas, and billing controls can change. Always verify the current Firebase documentation before enabling billing or deploying paid services.
+> **Status:** This is a documentation plan, not confirmation of the current billing plan, billing-account settings, deployed functions, enabled service caps, passing tests, or a production release. Firebase prices, no-cost allowances, and billing protections may change; check official documentation immediately before any billing or production action.
 
-## 1. Core policy
+## 1. Core policy — separate development and production
 
-Use this project with the following rule:
+| Environment | Operating approach | Billing implication |
+| --- | --- | --- |
+| Local development | Vue development server plus Firebase Auth / Firestore / Functions emulators | No production Cloud Functions deployment is needed for local logic testing |
+| First production release | Clean initial production Firestore dataset, reviewed rules/indexes, required Auth and callable Function paths | A Firebase project deploying Cloud Functions requires Blaze (pay as you go) |
+| Sustained production operation | Keep the backend available while the production application requires it | Do not automatically delete critical callables or downgrade to Spark after a demo |
+| End of production service | Explicitly plan shutdown, data preservation, service removal and billing changes | Downgrade only after confirming users and critical workflows no longer depend on paid services |
 
-```text
-Normal development
-    ↓
-Spark plan
-    ↓
-Firebase Emulator Suite
-    ↓
-No deployed Cloud Functions
+The initial production dataset is **fresh**, not a migration of legacy Firebase documents or emulator fixtures (decision D035). Do not delete the local emulator dataset as part of production setup.
 
-Need a real production/demo backend
-    ↓
-Review this runbook
-    ↓
-Enable Blaze
-    ↓
-Set billing protections
-    ↓
-Deploy only the required function(s)
-    ↓
-Monitor usage
-    ↓
-Delete functions when no longer needed
-    ↓
-Downgrade to Spark when practical
-```
+**Do not enable Blaze, deploy functions, change scaling, downgrade a project, or modify production data solely because this runbook contains instructions.** Each is an explicit release or operational decision.
 
-The goal is to make billing an **intentional temporary state**, not something that is enabled once and forgotten.
+## 2. Why Blaze is needed and what costs can occur
 
-## 2. Why Blaze is needed
+Firebase Cloud Functions deployment requires the **Blaze** plan. Deployments can use Cloud Build, Artifact Registry and Cloud Run / Cloud Functions infrastructure. Firestore, authentication and associated network/compute usage can also generate charges depending on volumes and plan limits. No-cost allowances do **not** guarantee a zero bill.
 
-Cloud Functions for Firebase requires the Firebase project to be on the **Blaze (pay-as-you-go)** plan for deployment.
+Before enabling billing, review the actual current pricing and usage quotas for every selected product and service. Do not infer a monthly yen amount from the number of callable functions alone. Invocations, CPU/memory duration, concurrency, database operations, storage, outbound networking, logs, build artifacts and retries can matter.
 
-Deployments also use Google Cloud services such as:
+Current repository facts:
 
-- Cloud Build
-- Artifact Registry
-- Cloud Run / Cloud Functions infrastructure
+- Firebase project ID in `.firebaserc`: `classroom-b81c6` (alias: `default`).
+- Functions codebase: `functions/`; runtime in `functions/package.json`: Node.js 22.
+- Functions use the second-generation `firebase-functions/v2/https` callable API.
+- `functions/index.js` currently configures `setGlobalOptions({ maxInstances: 10 })`. **This is the existing implementation, not a recommended new setting or a billing limit.**
+- The root `npm run deploy` runs a `gh-pages` frontend build/deploy; it **does not** deploy Firebase Functions, Firestore rules or indexes.
+- `firebase.json` contains the Functions deploy configuration, Firestore rules/indexes configuration, and local emulator ports.
 
-On Spark, these paid Google Cloud services are unavailable for deployment.
+## 3. Before enabling Blaze — safe local checks
 
-The current ClassRoom backend use case is small:
+### 3.1 Confirm target and Git checkpoint
 
-- callable privileged user-administration functions (`createUser`, `getSchoolUsers`, `updateManagedUser`, `setManagedUserActive`, `setSystemRole`)
-- server-side System Admin / School Admin authorization depending on the operation
-- low expected traffic
-- portfolio/demo workload
-
-For a small portfolio workload, usage may remain inside no-cost quotas, but **Blaze still allows charges if usage exceeds no-cost allowances**.
-
-## 3. Before enabling Blaze
-
-### 3.1 Confirm the correct Firebase project
-
-From the repository root:
+From `~/Projects/ClassRoom`:
 
 ```bash
 firebase projects:list
-```
-
-Verify:
-
-```text
-Project ID: classroom-b81c6
-```
-
-Check the active project:
-
-```bash
 firebase use
+git status -sb
+git log -1 --oneline
 ```
 
-If needed:
+Confirm the intended Firebase project and repository revision. `firebase use` may display the current alias; do not change a project alias merely because this runbook lists a project ID. **Production and emulator data are not interchangeable.**
+
+### 3.2 Work with the existing emulator dataset
+
+Use the normal persisted emulator setup only if `./emulator-data` already exists:
 
 ```bash
-firebase use classroom-b81c6
-```
-
-### 3.2 Test locally first
-
-Do not enable Blaze just to debug application logic.
-
-Run the same Auth + Firestore + Functions topology used by the development app, preserving the existing test dataset:
-
-```bash
-cd ~/Projects/ClassRoom
 firebase emulators:start \
-  --only functions,auth,firestore \
+  --only auth,firestore,functions \
   --import=./emulator-data \
   --export-on-exit=./emulator-data
 ```
 
-Do not use an empty emulator for normal ClassRoom Admin testing unless the test intentionally requires an empty dataset.
+The app has Auth, Firestore and Functions emulator ports configured in `firebase.json`. Do not assume this automatically confirms that the frontend points at those emulators; inspect the current Firebase initialization code. For isolated tests that intentionally need an empty emulator, use a separate test environment and avoid overwriting the usual saved dataset.
 
-Preferred workflow:
+### 3.3 Review and test without making changes
+
+```bash
+node --check functions/index.js
+npm --prefix functions run lint
+npm run build
+```
+
+`npm run build` produces local build output; it does not deploy. The root `npm run lint` is **not** included as a read-only check because Vue CLI lint may apply fixes. Use an explicit non-fixing lint command if needed. Before production, run and record the relevant rules, callable, schedule, authorization and UI regression tests under their required emulator topology. **No current test pass is asserted by this document.**
+
+### 3.4 Inventory callable functions
+
+```bash
+grep -nE '^exports\.[A-Za-z][A-Za-z0-9_]*' functions/index.js
+```
+
+At checkpoint `90524fe`, the source exposes **22** callable exports:
+
+| Domain | Callable exports |
+| --- | --- |
+| Identity, roles and school-scoped users | `createUser`, `getSchoolUsers`, `getClassTeacherDirectory`, `updateManagedUser`, `setManagedUserActive`, `setSystemRole` |
+| Student identity and student-facing access | `getStudentClassInfo`, `getStudentOwnSeating`, `createStudentAccount`, `setStudentActive`, `setStudentAccountActive`, `linkStudentAccount`, `unlinkStudentAccount` |
+| Dashboard and school settings | `getDashboardActivity`, `saveSchoolOperatingHours`, `updateSchoolTimeZone` |
+| Room reservation lifecycle | `createRoomReservation`, `createWeeklyRoomReservations`, `cancelRoomReservations`, `updateRoomReservations` |
+| Class period and archive lifecycle | `updateClassWithReservations`, `archiveClassSafely` |
+
+A production function selection must cover the **actual frontend call sites** for every supported workflow. A limited single-function demo deployment is not a substitute for a complete release. The above is a source export inventory, **not** a verified deployed-function list.
+
+### 3.5 Protect credentials
+
+Never commit `serviceAccountKey.json`, billing credentials, local credentials or secrets. Confirm `.gitignore` behavior and inspect changes before committing. Deployed Firebase Functions use the managed runtime credentials; they do not require a local service-account key bundled in the frontend or deployed source.
+
+## 4. Enable and configure Blaze deliberately
+
+In the Firebase Console, verify that `classroom-b81c6` is the intended project, then follow the current **Usage and billing** workflow to link the intended Google Cloud Billing account and enable Blaze. Console labels can change. No step here authorizes the upgrade.
+
+Before deploying paid services:
+
+1. Confirm the billing account and who can administer it.
+2. Create a small **project-scoped billing budget** appropriate to the expected portfolio usage; decide the amount yourself.
+3. Configure monitored alert recipients and thresholds (for example 50%, 75%, 90%, 100%).
+4. Where supported and appropriate, evaluate **spend cap budgets** for Cloud Run functions and other relevant services; confirm what each cap actually covers and the service-interruption implications.
+5. Verify usage dashboards, product-specific quotas, billing anomaly notifications and recovery contacts.
+
+**Alerts-only budgets are notifications, not cost caps.** Available spend caps are service-specific, can pause functionality, and do not retroactively erase already-incurred charges. Even with caps, review costs and usage regularly. Do not claim a guarantee of zero financial risk.
+
+## 5. Scaling and cost limits
+
+The current code sets global `maxInstances: 10`; it does **not** set a global `minInstances` value. A proposed change to `maxInstances: 1` would be a real application configuration change and would need performance/availability testing and approval. This runbook **does not authorize or implement that change**.
+
+- Keep `minInstances` at zero/unset unless there is a validated need for warmed instances; nonzero minimum instances can generate idle costs.
+- Review `maxInstances`, memory, CPU, concurrency, timeout and retry behavior with the actual deployed workload.
+- Lower scaling limits reduce possible concurrent capacity but are **not a hard bill cap** and can create timeouts or rejected requests.
+- Consider caching, bounded queries, pagination, indexes and avoidance of unnecessary Firestore reads/writes; benchmark rather than guess.
+- Apply service-specific spend caps only when an intentional interruption to production functions is acceptable.
+
+## 6. Release checklist — no deployment in this review
+
+Do not start a production deployment until a separate release review has approved the target project and expected impact.
 
 ```text
-write code
-→ lint
-→ syntax check
-→ emulator test
-→ only then consider deployment
+[ ] Confirm production Firebase project and owner/billing account
+[ ] Confirm intended production environment and hosting target
+[ ] Review all current callable exports and frontend dependencies
+[ ] Review Firebase Auth configuration and authorized domains
+[ ] Review Firestore rules, indexes and legacy /artifacts/ access
+[ ] Review remaining direct membership/audit writes and access boundaries
+[ ] Run/build/test the relevant emulator-based regression suites
+[ ] Decide documented first-admin and first-school bootstrap procedure
+[ ] Explicitly use an initially clean production Firestore dataset
+[ ] Confirm no demo or emulator data will be copied into production
+[ ] Configure and verify billing alerts/caps before paid deploys
+[ ] Review function scaling settings and Artifact Registry cleanup
+[ ] Prepare smoke-test, incident-response and rollback plan
+[ ] Get explicit approval for the deployment and any production writes
 ```
 
-For the current Functions code:
+A clean production dataset is **not** an instruction to wipe any existing project database. First-admin bootstrap must be carefully reviewed to avoid privilege escalation and unintended administrative access. Use the current school/UID/membership model; do not import legacy or emulator student data.
 
-```bash
-cd functions
-npm run lint
-node --check index.js
-cd ..
-```
+### Deployment target distinction
 
-Both commands should complete without errors before production deployment.
+- Root `npm run deploy` currently publishes the built Vue frontend via `gh-pages`.
+- `firebase deploy --only functions` targets the complete current Firebase Functions codebase; invoke only after reviewing all 22 exports, projected services, runtime and cost.
+- `firebase deploy --only functions:<functionName>` can target an individual reviewed function, but partial deployment may break other app workflows.
+- Firestore rules and indexes are separate Firebase deployment targets; inspect the planned command and preview review before executing.
 
-### 3.3 Review the function list
+Avoid blanket deploy commands while only updating documentation. Confirm the Firebase CLI version and syntax just before the release.
 
-Before deploying:
+## 7. After a separately authorized production deployment
 
-```bash
-grep -n "^exports\." functions/index.js
-```
+1. Run `firebase functions:list` and compare actual deployed functions/regions to the approved inventory.
+2. Verify first System Admin and school bootstrap without exposing privileged endpoints publicly.
+3. Smoke-test authorized System Admin, School Admin, teacher and student paths, including rejection of unauthorized and cross-school access.
+4. Confirm expected school operating hours, time zone, room reservations, class period changes and audit records.
+5. Review function logs for errors, Firestore usage, Cloud Run activity, billing reports and Artifact Registry storage.
+6. Recheck costs shortly after the first real usage and continue scheduled monitoring, especially after launches or traffic changes.
 
-Current callable exports:
-
-```text
-createUser
-getSchoolUsers
-updateManagedUser
-setManagedUserActive
-setSystemRole
-```
-
-Deploy only the function(s) required for the intended production/demo workflow. Do not assume `createUser` is the only backend function anymore.
-
-### 3.4 Check Git safety
-
-Never commit service-account credentials.
-
-Verify:
-
-```bash
-grep -n "serviceAccountKey.json" .gitignore
-git status --short serviceAccountKey.json
-```
-
-Expected result:
-
-- `.gitignore` contains `serviceAccountKey.json`
-- `git status` prints nothing for that file
-
-Cloud Functions deployed through Firebase do **not** need the local `serviceAccountKey.json` file.
-
-## 4. Enable Blaze safely
-
-### 4.1 Upgrade only when deployment is actually needed
-
-In Firebase Console:
-
-```text
-Project
-→ Usage and billing
-→ Upgrade
-→ Blaze (pay as you go)
-```
-
-Link the intended Google Cloud Billing account.
-
-**Do not continue until you have confirmed that the billing account is the one you intend to use.**
-
-### 4.2 Immediately configure billing protection
-
-After enabling Blaze, configure billing controls before deployment.
-
-At minimum:
-
-1. Create a small Google Cloud/Firebase budget.
-2. Enable email notifications.
-3. Add multiple alert thresholds.
-4. Configure a Cloud Run / Cloud Functions spend cap if the option is available for the project.
-5. Verify that billing notifications are going to an email account you actively monitor.
-
-Suggested alert thresholds for a portfolio project:
-
-```text
-50%
-75%
-90%
-100%
-```
-
-Choose a deliberately small budget that matches what you are personally comfortable spending.
-
-> **Important:** Normal budget alerts are notifications. They do **not** automatically stop usage or charges.
-
-Where supported, use a **budget spend cap** for Cloud Run / Cloud Functions as an additional safeguard.
-
-### 4.3 Keep minimum instances at zero
-
-Do not configure `minInstances` unless there is a real need.
-
-A non-zero minimum instance count can create idle compute costs.
-
-For this portfolio project, prefer:
-
-```text
-minInstances: 0
-```
-
-or leave it unset.
-
-### 4.4 Keep maximum instances very low
-
-This app does not require large scale.
-
-For a small portfolio function, prefer a conservative limit such as:
-
-```javascript
-setGlobalOptions({
-  maxInstances: 1,
-});
-```
-
-or at most a very small number during testing.
-
-This is a safety control against unexpected traffic spikes. It is **not** a complete billing cap.
-
-## 5. Deploy carefully
-
-Prefer deploying only the function(s) required for the intended workflow. For example:
-
-```bash
-firebase deploy --only functions:updateManagedUser
-```
-
-For a small related set, use a comma-separated Firebase deploy target only after confirming the exact CLI syntax/version you are using.
-
-Do not use:
-
-```bash
-firebase deploy --only functions
-```
-
-unless you intentionally want to deploy every function in the codebase.
-
-Before deployment:
-
-```bash
-cd functions
-npm run lint
-node --check index.js
-cd ..
-```
-
-Then deploy only the reviewed target. Example:
-
-```bash
-firebase deploy --only functions:updateManagedUser
-```
-
-Record the deployment date in the change log at the bottom of this file.
-
-## 6. After deployment
-
-### 6.1 Function exists
-
-```bash
-firebase functions:list
-```
-
-Confirm that only the expected function(s) are deployed.
-
-### 6.2 Test only the intended operation
-
-For `createUser`, verify:
-
-```text
-System Admin
-→ Admin Console
-→ Create User
-→ Firebase Auth account created
-→ users/{uid} created
-→ optional schools/{schoolId}/members/{uid} created
-```
-
-Confirm that the same Firebase Auth UID is used everywhere:
-
-```text
-Firebase Authentication UID
-=
-users/{uid}
-=
-schools/{schoolId}/members/{uid}
-=
-membership.userUid
-```
-
-### 6.3 Check usage dashboards
-
-Review:
-
-```text
-Firebase Console
-→ Usage and billing
-```
-
-and the Cloud Functions usage dashboard.
-
-Do this after the first tests and again later the same day if the function remains deployed.
-
-## 7. Routine shutdown when the demo is finished
-
-If the deployed function is no longer needed, delete it.
-
-For the current function:
-
-```bash
-firebase functions:delete createUser
-```
-
-Confirm the deletion when prompted.
-
-Then verify:
-
-```bash
-firebase functions:list
-```
-
-`createUser` should no longer appear.
-
-Deleting the function prevents future invocations, but **does not erase usage that already occurred**. Billing data can also appear with delay.
+These are future checklist steps; the documentation review did not perform them.
 
 ## 8. Artifact Registry cleanup
 
-Cloud Functions deployments create container images in Artifact Registry.
+Cloud Functions deployments may generate container images and build artifacts. Review current Firebase CLI support for Artifact Registry cleanup policies and configure suitable retention after verifying rollback needs. An automatic cleanup policy can reduce artifact-storage accumulation, but verify its scope and impact before enabling it. Do not manually delete live Cloud Run revisions or resources without confirming service dependencies.
 
-Those deployment artifacts are not required for the deployed function to continue running, and old artifacts can accumulate storage costs.
+## 9. Routine production operation and shutdown
 
-Firebase CLI versions that support cleanup policies can configure automatic Artifact Registry cleanup.
+For an actively used ClassRoom production installation, **do not routinely delete callables or downgrade to Spark after each demo**. Functions support identity, student access, settings and reservation changes; removing them can disrupt core workflows.
 
-After deployment, review Firebase/Google Cloud guidance for the current CLI version and configure an appropriate cleanup policy if deployment artifacts will be retained.
+If intentionally ending the service, plan in order: user notice and access freeze as appropriate, data retention/export needs, confirmed backup/recovery approach, final billing usage review, authorized removal of services, and then any downgrade. Downgrading from Blaze to Spark prevents new Functions deployments and removes access to paid Cloud services; it can disable critical production functionality. The Firestore documents are not automatically deleted solely by a plan downgrade, but some other non-default resources can become inaccessible. Check the current Firebase plan guidance.
 
-For this portfolio app, do not intentionally keep old deployment artifacts unless they are needed.
+## 10. Unexpected spend or security incident
 
-## 9. Strong shutdown: downgrade from Blaze to Spark
+1. Verify the affected Firebase project, Cloud Billing account, product/SKU, time range and whether the spike represents genuine usage or delayed reporting.
+2. Review Cloud Run functions, deployed Functions, logs, invocation counts, concurrency, and Firestore activity.
+3. Apply a previously approved service-specific spend cap or other targeted mitigation if supported and appropriate; preserve evidence before changing or deleting critical services.
+4. If immediate service interruption is necessary, document the impact to active users and use an explicitly approved rollback/disable action.
+5. Only as a last resort, consider deleting deployed functions or downgrading/unlinking billing, understanding that doing so can interrupt live app functionality. These changes do not erase already-incurred costs.
+6. Record the incident, root cause, costs, mitigations and follow-up controls.
 
-When you no longer need any paid Google Cloud services for this Firebase project, downgrade the project back to Spark.
+**Do not run** a blanket `firebase functions:delete` or disconnect the billing account in response to a noncritical alert without first assessing the impact on users and data access.
 
-Firebase currently supports downgrading from Blaze to Spark. Unlinking the Cloud Billing account also causes the Firebase project to downgrade to Spark.
+## 11. Restore or re-enable production service
 
-Before downgrading:
+Before re-enabling any intentionally disabled Cloud service, review the current plan requirements, billing alerts and caps, runtime support, source revision, rules, datasets, scaling and regression tests. Restore only the approved services. Recheck Auth, school membership, student account links and reservation flows after restoration.
 
-```text
-[ ] Delete deployed Cloud Functions that are no longer needed
-[ ] Confirm no Cloud Run services are intentionally required
-[ ] Confirm no Pub/Sub or other paid Google Cloud services are required
-[ ] Review non-default Storage buckets / Realtime Database instances
-[ ] Check recent billing usage
-[ ] Confirm the app still has the data needed on Spark
-```
+## 12. Local-development posture
 
-Then use:
+Emulator-first work remains the default for developing privileged functionality. Use a saved emulator dataset where available, keep development fixtures separate from production, and use isolated throwaway emulator data for specific test cases. Never rely on emulator test state as production initialization data.
 
-```text
-Firebase Console
-→ Usage and billing
-→ Plan management
-→ Downgrade to Spark
-```
+## 13. Security boundaries for callable Functions
 
-or, when appropriate, unlink the Cloud Billing account from the project in Google Cloud Console.
+Privileged callables must authorize requests using trusted server-side identity and role/membership checks. A client-side navigation guard, hidden button or claimed `actorRole` is not sufficient authorization. The current canonical model uses the Firebase Auth UID, global `users/{uid}` status/system role and school-scoped `schools/{schoolId}/members/{uid}` status/role. Teacher class assignment, main-teacher rights and student-account linking add narrower access constraints.
 
-### Effects of downgrading
-
-After downgrade:
-
-- new Cloud Functions deployments are unavailable
-- paid Google Cloud services such as Cloud Run and Pub/Sub become unavailable
-- some non-default Firebase resources can become inaccessible until Blaze is enabled again
-- existing billing usage before downgrade can still appear later because reporting is not instantaneous
-
-For this project, verify the normal Vue + Firebase Auth + Firestore workflow after downgrade.
-
-## 10. Emergency shutdown procedure
-
-Use this if unexpected traffic or charges appear.
-
-### Step 1 — Delete deployed Functions
-
-```bash
-firebase functions:list
-firebase functions:delete createUser
-```
-
-Delete any other unexpected deployed functions as well.
-
-### Step 2 — Inspect Cloud Run
-
-Cloud Functions 2nd gen uses Cloud Run infrastructure.
-
-In Google Cloud Console:
-
-```text
-Cloud Run
-→ Services
-```
-
-Confirm that no unexpected service is active.
-
-### Step 3 — Inspect billing
-
-```text
-Google Cloud Console
-→ Billing
-→ Reports
-```
-
-Identify:
-
-- service generating cost
-- project
-- SKU
-- time range
-
-### Step 4 — Downgrade/unlink billing if appropriate
-
-If the project no longer needs paid services:
-
-```text
-Firebase → Usage and billing → downgrade to Spark
-```
-
-or unlink the Cloud Billing account in Google Cloud Console.
-
-### Step 5 — Remember reporting delay
-
-Stopping the service prevents new usage, but already-incurred charges may be reported later.
-
-Do not assume a zero dashboard immediately after shutdown means no earlier usage occurred.
-
-## 11. Re-enable later
-
-When Cloud Functions are needed again:
-
-```text
-1. Verify current Firebase pricing/docs
-2. Review this runbook
-3. Upgrade to Blaze
-4. Verify budget alerts
-5. Verify spend cap
-6. Review maxInstances/minInstances
-7. Lint and emulator-test
-8. Deploy only required functions
-9. Monitor usage
-```
-
-Deploy only the function(s) needed for the current demo/production workflow. Example:
-
-```bash
-firebase deploy --only functions:updateManagedUser
-```
-
-## 12. Local-development fallback
-
-When Blaze is disabled, continue backend development locally.
-
-Run:
-
-```bash
-cd ~/Projects/ClassRoom
-firebase emulators:start \
-  --only functions,auth,firestore \
-  --import=./emulator-data \
-  --export-on-exit=./emulator-data
-```
-
-In development mode the frontend is already configured to connect to the local Auth, Firestore, and Functions emulators.
-
-This allows continued development and testing without a production Cloud Functions deployment.
-
-The preferred ClassRoom development model is therefore:
-
-```text
-Spark + Emulator
-```
-
-with Blaze used only for intentional production/demo periods.
-
-## 13. Security rules for privileged functions
-
-Callable Functions must enforce authorization on the server. Never rely only on hidden Vue buttons, client-side role checks, or Firestore UI restrictions.
-
-Current privileged functions include both System-Admin-only operations and school-scoped School Admin operations. Authorization must use the canonical model:
-
-```text
-System: users/{request.auth.uid}.systemRole == "system-admin"
-School: schools/{schoolId}/members/{request.auth.uid}.role == "school-admin"
-        AND membership.active == true
-        AND user profile is active
-```
-
-`createUser` creates the Firebase Auth account first and reuses the generated UID for Firestore profile/membership documents. If later setup fails, rollback should remove the newly created Auth account.
-
-`updateManagedUser` must retain its explicit editable-field whitelist. `setManagedUserActive` and `setSystemRole` must retain self-lockout/last-active-System-Admin protections.
-
-Never expose Firebase Admin credentials or `serviceAccountKey.json` in the Vue client.
+Before production, finish reviewing remaining privileged client membership writes, client-created audit events and legacy `/artifacts/{appId}/` Firestore rules. Preserve self-lockout checks and administrative role restrictions. Never put Admin SDK credentials in Vue code.
 
 ## 14. Recommended ClassRoom cost posture
 
-For this portfolio project:
-
 ```text
-Default plan:
-Spark
-
-Cloud Functions development:
-Emulator
-
-Production/demo Cloud Functions:
-Blaze temporarily
-
-Function scaling:
-minInstances = 0
-maxInstances = 1 (or another deliberately small value)
-
-Deployment:
-only the reviewed function(s)
-
-After demo:
-delete function
-
-When paid services are no longer needed:
-downgrade to Spark
+Development: Auth + Firestore + Functions emulators
+Production: Blaze if deploying the callable backend
+Production Firestore: fresh first dataset, with approved bootstrap
+Functions: 22 source exports at checkpoint 90524fe
+Scaling: current maxInstances=10; change only after review
+Billing controls: alerts, monitoring, and available targeted caps
+Shutdown/downgrade: intentional end-of-service operation only
 ```
 
-This is intentionally conservative.
+The best production budget and maximum-instance values depend on observed traffic, acceptable downtime and an explicit spending preference; no specific amount or scale change is approved by this document.
 
-## 15. Monthly / demo-day checklist
-
-Before leaving Blaze enabled overnight:
+## 15. Monthly and release-day checklist
 
 ```text
-[ ] Do I still need the deployed function?
-[ ] Is maxInstances intentionally low?
-[ ] Is minInstances zero/unset?
-[ ] Are budget alerts configured?
-[ ] Is a spend cap configured where available?
-[ ] Have I checked today's usage?
-[ ] Are there unexpected Cloud Run services?
-[ ] Are Artifact Registry artifacts accumulating?
-[ ] Can I delete the function now?
-[ ] Can I downgrade to Spark now?
+[ ] Check billed and forecast usage by product/SKU/project
+[ ] Check budget alert delivery and available spend-cap status
+[ ] Compare deployed Functions with the approved inventory
+[ ] Review Cloud Run concurrency, errors, logs and abnormal spikes
+[ ] Check Firestore reads/writes, indexes and operational errors
+[ ] Check Artifact Registry accumulation and cleanup policy
+[ ] Review cost changes after feature releases
+[ ] Revalidate authorized users and critical callable flows
+[ ] Revisit the spend budget and incident response contacts
+[ ] Do not downgrade while production depends on Cloud Functions
 ```
-
-If the answer to the last question is **yes**, downgrade.
 
 ## 16. Official references
 
-Because billing behavior can change, verify these pages before every significant billing change:
+These resources were consulted during the 2026-11-30 review; recheck them before enabling billing or shipping:
 
-- Firebase pricing plans  
-  https://firebase.google.com/docs/projects/billing/firebase-pricing-plans
-
-- Firebase pricing  
-  https://firebase.google.com/pricing
-
-- Avoid surprise bills / billing guidance  
-  https://firebase.google.com/docs/projects/billing/avoid-surprise-bills
-
-- Cloud Functions quotas and limits  
-  https://firebase.google.com/docs/functions/quotas
-
-- Manage Cloud Functions  
-  https://firebase.google.com/docs/functions/manage-functions
-
-- Firebase FAQ  
-  https://firebase.google.com/support/faq
+- Firebase pricing plans: https://firebase.google.com/docs/projects/billing/firebase-pricing-plans
+- Firebase pricing: https://firebase.google.com/pricing
+- Avoid surprise bills: https://firebase.google.com/docs/projects/billing/avoid-surprise-bills
+- Firebase budget alerts: https://firebase.google.com/docs/projects/billing/budget-alerts
+- Firebase spend caps: https://firebase.google.com/docs/projects/billing/spend-caps
+- Google Cloud budgets: https://docs.cloud.google.com/billing/docs/how-to/budgets
+- Google Cloud spend cap budgets: https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps
+- Cloud Functions quotas and limits: https://firebase.google.com/docs/functions/quotas
+- Manage Cloud Functions: https://firebase.google.com/docs/functions/manage-functions
+- Firebase launch checklist: https://firebase.google.com/support/guides/launch-checklist
 
 ## 17. Change log
 
 ### 2026-08-23
 
-Created the initial billing runbook for the ClassRoom portfolio project.
+Created the original conservative portfolio/demo billing runbook.
 
 ### 2026-09-06
 
-Updated the runbook to reflect the current five callable Admin functions and the standard persisted Auth/Firestore/Functions emulator workflow. Production deployment remains intentionally separate from local development; review the complete function set and production Firestore rules before enabling Blaze.
+Documented the then-current five privileged Admin callable Functions and emulator-first development model.
+
+### 2026-11-30
+
+Updated the runbook against checkpoint `90524fe` to reflect the 22 callable exports, Node.js 22, current `maxInstances: 10`, separate GitHub Pages deployment, clean production dataset, production continuity requirements and current billing guidance. No billing change, deployment, production data operation or scaling change was performed.

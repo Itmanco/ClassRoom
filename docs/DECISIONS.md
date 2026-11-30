@@ -1,6 +1,11 @@
 # Architecture and Product Decisions
 
-This file records durable decisions. Completed implementation history belongs in `CHANGELOG.md`; temporary work items belong in `TODO.md`.
+This file records durable decisions. Completed implementation history belongs in `CHANGELOG.md`; temporary work items and unresolved product choices belong in `TODO.md` / `ROADMAP.md`.
+
+**Last reviewed against committed source:** 2026-11-30
+**Source checkpoint:** `b6c479e` (`main`; implementation checked against current code/rules)
+
+New entries describe **current implementation choices**, not approval of optional future features or a claim of production deployment.
 
 ## D001 — School-scoped domain data
 
@@ -162,6 +167,72 @@ Examples:
 
 ## D026 — Do not claim school-domain authorization is complete until rules are membership-aware
 
-**Decision:** The project explicitly treats broad `isActiveUser()` rules on school-owned collections as unfinished security work.
+**Decision:** School-owned domain rules must check the appropriate active membership, school role and (where applicable) class assignment rather than broadly authorizing any active user.
+
+**Current status:** Membership-ID identity/immutability and role-aware rules for the primary students/buildings/rooms/courses/classes/enrollments/seating-plans collections are implemented. Review remaining privileged client membership writes, client-created audit records and the legacy `/artifacts/{appId}/` access rules before production.
 
 **Reason:** Admin UI checks and canonical memberships do not by themselves prevent cross-school domain reads/writes.
+
+## D027 — Class teacher assignments use school membership identities
+
+**Current implementation choice:** Classes store `teacherUids` (one or more assigned teachers) and `mainTeacherUid` (when set, one of the assigned teachers). A separate teacher-profile collection is not needed for the current assignment flow; an authorized `getClassTeacherDirectory` callable resolves the relevant teacher records.
+
+**Reason:** Reuse the canonical membership/Auth identity and explicitly scope class access instead of duplicating a second authoritative teacher identity.
+
+**Boundary:** Assigned teachers can access their classes and authorized seating/student views; main-teacher status controls certain seating-plan lifecycle operations. Dedicated teacher profile/management screens remain a product decision, not an approved implementation requirement.
+
+## D028 — Academic student records and login accounts are distinct
+
+**Current implementation choice:** Academic students remain school-owned `students/{studentId}` documents. Optional login accounts use Firebase Auth, canonical `users/{uid}`, a student school membership, and backend-managed `studentAccounts/{uid}` linking to the student ID. The academic record reciprocally tracks `userUid`.
+
+**Reason:** A student's academic identity and optional authentication identity have different lifecycles, while reciprocal linking allows the backend to check a consistent and active association.
+
+**Boundary:** Student-facing class and own-seating data is obtained through restricted `getStudentClassInfo` / `getStudentOwnSeating` callables, not general roster or seating-plan permissions. Account creation, linking and coordinated archive operations require trusted backend authorization.
+
+## D029 — School-local scheduling time and time-zone history lock
+
+**Current implementation choice:** Room reservations are entered using the school's configured IANA time zone and stored with school-local date/time plus absolute start/end timestamps. Once reservation history has been created, `scheduling.hasReservationHistory` prevents changes to the school's time zone.
+
+**Reason:** Preserve the meaning of already recorded reservation dates and intervals; time-zone changes could otherwise reinterpret existing school-local schedules.
+
+## D030 — School operating hours are the shared scheduling authority
+
+**Current implementation choice:** The school owns a seven-day `operatingHours` schedule, including empty/closed days. All rooms inherit these hours. The backend validates schedule changes against future active reservations; older per-room availability documents are not a separate scheduling authority.
+
+**Reason:** Avoid conflicting room-level and school-level interpretations of when reservations are permitted.
+
+## D031 — Room conflict prevention uses backend day-level transactions
+
+**Current implementation choice:** Reservation creation/edit/cancellation is performed by authorized callable Functions. `roomReservations/{reservationId}` records occurrences; server-managed `roomReservationDays/{roomId}_{localDate}` coordinates active time intervals in Firestore transactions. Direct client reservation and day-coordination writes are denied.
+
+**Reason:** An atomic room/day conflict check is necessary so two concurrent requests cannot successfully reserve overlapping times based only on stale client-side availability.
+
+## D032 — Weekly recurrence is represented by occurrences and a shared series ID
+
+**Current implementation choice:** Weekly creation generates individual reservation occurrences across the class's start/end dates, for selected weekdays, with a maximum of 60 occurrences per request. Occurrences share `seriesId`. The current backend does not create separate `reservationSeries/{seriesId}` documents.
+
+**Reason:** Keep each dated occurrence individually checkable against room/day conflicts while allowing single-occurrence or future-series lifecycle operations.
+
+**Boundary:** An independent custom recurrence date range and a separate series-document model remain open design decisions, not completed functionality.
+
+## D033 — Class period edits and archive respect future reservations
+
+**Current implementation choice:** `updateClassWithReservations` supports a preview/confirmation flow for class changes affecting future reservations; apply validates the preview against current records. `archiveClassSafely` protects classes from archiving while future active reservations remain.
+
+**Reason:** A class's dates or status cannot be changed independently of the reservations whose validity depends on that class. Preserve historical reservation and audit context rather than deleting it silently.
+
+## D034 — Sensitive scheduling configuration is backend-controlled
+
+**Current implementation choice:** School time zone, school operating hours, room reservation writes and class update/archive lifecycle operations use authorization-aware callable Functions, with client writes restricted by Firestore rules.
+
+**Reason:** The backend needs to validate cross-document and time-dependent invariants atomically or consistently and generate the corresponding audit events.
+
+**Boundary:** This does not assert that all remaining school administration, membership or audit pathways have been fully hardened; those are tracked as pending security tasks.
+
+## D035 — First production dataset starts clean
+
+**Release approach:** The initial production deployment is planned to bootstrap a new Firestore dataset, including first System Admin, school and configuration records, rather than migrating local emulator or legacy Firestore data by default.
+
+**Reason:** Keep development fixtures and historical/legacy test data out of the first production release and make initialization reproducible.
+
+**Boundary:** The bootstrap, security review, billing controls, tests and deployment remain release tasks; documenting this approach does not authorize a deployment or data reset.

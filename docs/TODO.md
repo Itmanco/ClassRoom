@@ -1,110 +1,77 @@
 # TODO
 
-This file contains actionable work only. Completed milestone history belongs in `CHANGELOG.md`; long-term direction belongs in `ROADMAP.md`.
+This file contains actionable work only. Completed milestone history belongs in `CHANGELOG.md`; long-term direction and optional product decisions belong in `ROADMAP.md`.
 
-**Last reviewed:** 2026-09-06
+**Last reviewed against source:** 2026-11-30
+**Source checkpoint:** `6896b9e` (`main`; implementation verification based on committed source)
 
-## Current release checkpoint
+Unchecked items are **not confirmed complete**. A test file or previously passing checkpoint does not establish a fresh passing run. Do not equate a committed change with production deployment. Development uses persistent local Firebase emulator data; the first production launch is planned for a fresh Firestore dataset.
 
-- [x] Refresh the documentation pack against the current source tree
-- [x] Verify `user.updated` multi-school audit distribution in the emulator
-- [x] Verify `user.archived` / `user.reactivated` membership distribution
-- [x] Verify zero-membership system audit fallback
-- [x] Run `npm run lint` after the Admin/audit changes
-- [ ] Run `npm run build`
-- [ ] Run `git diff --check`
-- [ ] Review final `git status` / staged files
-- [ ] Commit the current Admin/audit/documentation checkpoint
-- [ ] Push `feature/audit-log` when the commit is ready
-- [ ] Merge/deploy only after the branch regression check is complete
+## Immediate checkpoint — verify implementation before release
 
-## Dashboard
+- [ ] Run `npm run build` and record warnings/errors; do not silently change application code to suppress them.
+- [ ] Run lint using a non-fixing approach or review potential auto-fixes before accepting them; record results for root and `functions/` where applicable.
+- [ ] Run `npm run test:rules` and record the passing/failing suites, including cross-school and role boundaries.
+- [ ] Run callable and helper test files with the required Auth/Firestore/Functions emulators and capture reproducible commands/results. Do not assume every test is included in `npm run test:rules`.
+- [ ] Exercise classroom management, account lifecycle, seating-plan export, class editing/archive and reservations manually using test accounts in local emulators.
+- [ ] Before each approved commit, use `git diff --check`, inspect `git status` and the staged diff, and commit/push only the approved files to the intended branch.
 
-- [x] Dashboard/Home page
-- [x] Default page changed to Dashboard
-- [x] Navigation entry/icon
-- [x] Active student/class/room/course summary cards
-- [x] Remove legacy Classroom page/components/service
-- [ ] Connect recent activity when the desired product behavior is defined
-- [ ] Implement messages/announcements only when a real workflow exists
+## Authorization and data security
 
-## Multi-school/security
+- [ ] Inventory remaining direct client membership create/role/status/remove paths; decide which require authorized callable Functions and migrate them with regression tests.
+- [ ] Review legacy `/artifacts/{appId}/students` and `/artifacts/{appId}/classrooms` permissions; restrict or retire broad active-user access before production.
+- [ ] Review client-created `schools/{schoolId}/auditLogs` records for forgery, attribution and domain-operation consistency; move sensitive events to a trusted backend as appropriate.
+- [ ] Extend tests for multi-school membership changes, no-school users, invalid active school, inactive accounts, teacher assignment removal, main-teacher transitions and student linkage/archive cases.
+- [ ] Verify allowed teacher edits to student profiles and seating plans, plus disallowed writes to class documents, enrollments, account links and reservation documents.
 
-- [x] Canonical UID membership model
-- [x] System Admin administration foundation
-- [x] School Admin scoped user/membership administration
-- [x] School Admin self-membership protection
-- [x] System Admin self-role-change protection
-- [x] System Admin self-archive protection
-- [x] Last active System Admin demotion/archive protection
-- [x] Cross-school Admin access rejection regression
-- [x] Teacher access regression after Admin changes
-- [x] User profile edit callable
-- [x] Account archive/reactivate callable
-- [x] Inactive-account application blocking
-- [x] Multi-school audit distribution for user update/archive/reactivate
-- [x] Zero-membership system audit fallback
-- [ ] Enforce `memberId == userUid` on membership creation
-- [ ] Prevent membership `userUid` changes
-- [ ] Finish role permissions for non-Admin domain operations
-- [ ] Harden students/buildings/rooms/courses/classes/enrollments/seatingPlans Firestore rules
-- [ ] Move remaining privileged membership writes to callable Functions as appropriate
-- [ ] Add automated tests for multi-school/no-school/invalid-active-school cases
+## Audit completeness and operations
 
-## Audit
+- [ ] Inventory school create/update/archive/reactivate events and add missing audit coverage where required.
+- [ ] Check course, building, room and class lifecycle events individually; close gaps without duplicating existing class/reservation events.
+- [ ] Verify actor UID/role, affected school, changed fields and before/after values in client and callable audit paths.
+- [ ] Add audit pagination and actor/action/entity/date filters when history and product needs justify them.
+- [ ] Define audit retention/export policy before production-scale usage; consider security-event logging only after standard audit integrity is hardened.
 
-- [x] Student audit events
-- [x] User creation/system-role/profile/status events
-- [x] Membership audit events
-- [x] System vs school scope filters
-- [x] Changed field translations and before/after details
-- [x] Resource-scoped multi-school user-event distribution
-- [ ] Add school lifecycle audit events
-- [ ] Add course/building/room/class audit coverage
-- [ ] Add pagination and richer filtering when history size requires it
-- [ ] Define retention/export policy before production-scale use
+## Teachers, student accounts and Dashboard
 
-## Teachers
+- [ ] Decide whether a separate teacher profile/model or teacher-management screen is needed beyond current memberships, directory callable and class assignment UI.
+- [ ] Review assigned/main-teacher labels in Class Manager, Class Workspace and the Dashboard with real teacher roles and multiple assigned teachers.
+- [ ] Verify the current main-teacher name resolution and `seatingPlanExportService.js` integration by exporting representative workbooks; fix only confirmed gaps.
+- [ ] Test student account creation, linking/unlinking, activation/archive, dashboard class details and own-seat mini-map, including missing links and inactive records.
+- [ ] Specify message/announcement permissions, delivery, retention and EN/JA UI before beginning that feature.
+- [ ] Decide whether additional teacher Dashboard metrics/activity filters solve a concrete user need.
 
-- [ ] Define teacher Firestore model
-- [ ] Define class ↔ teacher relationship and main-teacher semantics
-- [ ] Build teacher service + manager with EN/JA UI
-- [ ] Add class teacher assignment workflow
-- [ ] Surface teacher information in Class Workspace
-- [ ] Integrate main teacher into Excel export
+## Scheduling and room reservations
 
-## Internationalization
+- [ ] Run scheduling helper tests and reservation callable suites covering school operating hours, time-zone history lock, class periods, overlapping room/day intervals and 60-occurrence cap.
+- [ ] Verify single and future-series edit/cancellation flows, notes, daily timeline and calendar navigation with active/cancelled reservations.
+- [ ] Test class-update preview/apply confirmation, stale confirmation and safe archive against future reservations.
+- [ ] Confirm behavior around daylight-saving transitions, school-local date boundaries and reservations starting near the current time.
+- [ ] Decide whether recurring reservations need a custom date range independent of the class period; current implementation uses class start/end dates.
+- [ ] Decide whether separate `reservationSeries` documents are needed; currently weekly occurrences are connected by `seriesId`, without a populated series collection.
 
-- [ ] Friendly localized Firebase auth errors
-- [ ] Review browser-native/service validation presentation
-- [ ] Localize Excel export labels
-- [ ] Final Japanese terminology pass
-- [ ] Add bilingual screenshots
-- [ ] Test long strings on narrow layouts
+## Localization and Planning Engine
 
-## Planning Engine
+- [ ] Localize remaining Firebase Authentication and service/browser validation messages in English and Japanese.
+- [ ] Localize remaining Excel workbook labels and review Japanese terminology throughout primary workflows.
+- [ ] Capture bilingual screenshots and test long translated labels on narrow screens.
+- [ ] Add deterministic Planning Engine v1 tests for previous partner/desk/seat objectives, comparator priorities and candidate uniqueness.
+- [ ] Test capacity, empty/incomplete history and other boundary cases before adding Planning Engine v2 constraints.
+- [ ] Keep zones, support-seat preferences, pinned students and accessibility rules as proposed v2 scope pending explicit design decisions.
 
-- [ ] Unit tests for constraints
-- [ ] Comparator tests
-- [ ] Candidate uniqueness tests
-- [ ] Seeded generation for deterministic tests
-- [ ] Capacity/empty-history edge cases
-- [ ] Plan v2 constraints only after tests
+## Engineering and CI
 
-## Engineering
+- [ ] Document one repeatable command sequence for root lint/build, Functions lint and all relevant emulator/helper suites.
+- [ ] Add GitHub Actions CI after deciding which tests can run safely and reliably without production credentials.
+- [ ] Review remaining vendor bundle size and reduce unnecessary production console output.
+- [ ] Check frontend/Functions Node and toolchain compatibility, and audit dependencies without automatic forced upgrades.
+- [ ] Evaluate a Vue CLI → Vite migration separately; do not combine it with release-critical security changes.
 
-- [ ] Add test framework and CI
-- [ ] Reduce production console noise
-- [ ] Lazy-load major pages
-- [ ] Review bundle size
-- [ ] Review Node/toolchain compatibility
-- [ ] Audit dependencies without forced upgrades
-- [ ] Evaluate Vue CLI → Vite migration separately
+## Production v1.0 readiness — no deployment authorized by this list
 
-## Firebase deployment
-
-- [x] Functions codebase and local emulators
-- [x] Callable user administration functions
-- [x] Persistent emulator import/export workflow
-- [ ] Review production rules and callable deployment set before enabling Blaze
-- [ ] Enable Blaze only for intentional production/demo Functions use; follow `FIREBASE_BILLING_RUNBOOK.md`
+- [ ] Perform a focused pre-release review of `firestore.rules`, `firestore.indexes.json`, callable exports, Auth setup, school bootstrap and role-protected access.
+- [ ] Review Firebase project/billing status, Blaze requirement, budget alerts, monitoring, rollback procedures and the `FIREBASE_BILLING_RUNBOOK.md` before any deliberate backend deployment.
+- [ ] Define and test a **fresh production Firestore bootstrap** (including first System Admin and school configuration); do not migrate local emulator or legacy records by default.
+- [ ] Record passing security, account, student seating, reservation and Planning Engine test results, then validate primary EN/JA workflows using production-safe test accounts after an authorized deployment.
+- [ ] Synchronize `README.md`, `README.ja.md`, `CHANGELOG.md`, `AI_CONTEXT.md`, `START_NEW_CHAT.md` and relevant specialized documentation with verified release behavior.
+- [ ] Check staged changes and deployment scope separately; never treat documentation commits or GitHub Pages hosting as evidence that Firebase Functions/rules/indexes are deployed.

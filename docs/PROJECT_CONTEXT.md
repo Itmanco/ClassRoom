@@ -1,6 +1,9 @@
 # Project Context
 
-**Last verified against source:** 2026-09-06
+**Last verified against source:** 2026-11-30
+**Source checkpoint:** `36c6dee` (`main`)
+
+This describes the committed implementation, not a verified production deployment.
 
 ## Product
 
@@ -18,6 +21,7 @@ Authenticated User
     ├── Courses
     ├── Buildings
     ├── Rooms
+    ├── Room Reservations
     ├── Classes
     │   └── Selected Class Workspace
     │       ├── Overview
@@ -42,7 +46,7 @@ Implemented:
 - `school-admin`, `teacher`, and `student` school roles
 - Multi-school school selector and no-school state
 - Dashboard as the default page
-- Active student/class/room/course summary cards
+- Role-aware student/class/room/course summary cards and recent activity
 - Student, course, building, room, class, enrollment, and seating-plan management
 - Class Workspace
 - Explainable seating recommendation engine
@@ -56,15 +60,25 @@ Implemented:
 - Resource-scoped user auditing and translated audit field labels
 - Firebase Auth / Firestore / Functions emulator workflow with reusable imported data
 
-Not yet complete:
+- Membership document identity and immutability rules
+- Membership- and role-aware school-domain access
+- Class teacher assignments and main teacher designation
+- Dedicated student accounts, linking and coordinated archive lifecycle
+- Student dashboard class information and own seating visualization
+- School operating hours, school time zone and room reservations
+- Individual and weekly reservations, editing, cancellation, notes, calendars and daily timeline
+- Safe class-period updates and class archiving with reservation protection
+- Automated regression test files for authorization, scheduling and student seating
 
-- Membership document identity/immutability rules
-- Membership/role-aware Firestore rules for the remaining school-domain collections
-- Server-side migration of remaining privileged membership writes
-- Broad automated test/CI coverage
-- Friendly localization of all remaining platform/service errors
+Remaining work and limitations:
+
+- Review remaining privileged membership writes for server-side migration
+- Review legacy artifact rules and remaining audit integrity boundaries
+- Expand automated coverage and establish CI
+- Friendly localization of remaining platform/service errors
 - Localized Excel labels
-- Teacher domain management
+- Messages/announcements workflow
+- Custom weekly reservation date ranges (not confirmed as implemented)
 
 ## Navigation
 
@@ -78,13 +92,14 @@ Students
 Courses
 Buildings
 Rooms
+Room Reservations
 Classes
 Settings
 Admin (when authorized)
 Profile (via profile card)
 ```
 
-Enrollments and Seating Plans remain class-owned workflows accessed from Class Workspace.
+Enrollments and Seating Plans remain class-owned workflows accessed from Class Workspace. Navigation and page access depend on the effective role; the list above is not available in full to every user.
 
 ## Identity and authorization model
 
@@ -149,13 +164,35 @@ For `user.updated`, `user.archived`, and `user.reactivated`:
 
 The System Admin Activity Log intentionally reads only the selected school's logs plus system logs; it does not aggregate every school's history into one view.
 
+## Teacher and student access
+
+Teachers are assigned to classes, with a designated main teacher. Class access and permitted student, enrollment and seating operations depend on role and class assignment. Teachers retain final control over seating recommendations.
+
+Dedicated student login accounts can be created, linked, unlinked and activated or archived through trusted callable Functions. Student access is distinct from administrative student management. The student dashboard obtains class information and the student's own seating assignment through `getStudentClassInfo` and `getStudentOwnSeating`; it does not grant general access to class rosters or seating-plan documents.
+
 ## Dashboard state
 
-The Dashboard currently shows active counts for students, classes, rooms, and courses. Recent Activity and Messages sections exist as deliberate placeholders and do not yet load domain activity/messages.
+The Dashboard presents role-aware summary cards and recent activity through `getDashboardActivity`. Students have a dedicated class and own-seat view, including a seating mini-map when an assignment is available. Messages remain a placeholder rather than an implemented messaging workflow.
+
+## Scheduling and room reservations
+
+School operating hours are the scheduling authority for all rooms. The seven weekday schedules contain zero or more non-overlapping local-time intervals; an empty day is closed. Legacy room availability is not an independent scheduling authority. The school time zone is protected against changes after reservation history exists.
+
+School administrators and System Admins manage reservations through authorized callable Functions. Reservations belong to a school, class and room; weekly series use the class start and end dates and are limited to 60 occurrences. Creation validates the entire series before writing. Transactional day-level coordination protects against overlapping reservations. Operating-hours changes must not invalidate future active reservations.
+
+The reservation UI provides individual and weekly creation, editing and cancellation, notes, calendars and a daily room timeline. Class-period updates and class archiving use `updateClassWithReservations` and `archiveClassSafely` to coordinate future reservations. Preserve historical reservations and audit records. Custom recurrence date ranges independent of the class period are not confirmed as implemented.
 
 ## Current security boundary
 
-Admin/auth flows are substantially hardened, but the domain collection rules are still broader than the target architecture: several school-owned collections currently allow read/write to any active application user. The next security step is to require the correct active school membership/role for those collections.
+School-domain rules now enforce membership and role boundaries, including class-specific teacher access. Membership creation requires the document ID to equal `userUid`, and updates preserve that identity. Reservation and series writes, reservation-day coordination and class updates/deletion are protected from direct client writes. Student account operations use trusted backend authorization.
+
+Audit records are immutable after creation; school audit creation and remaining client-side membership operations still warrant review. Legacy `/artifacts/` rules retain broad active-user access and should be reviewed before production. Do not describe the application as fully security-audited.
+
+## Verification and release status
+
+Regression test files exist for membership, school and role access, class access, room availability, reservation rules and callable lifecycle, class periods, operating hours, time zones, weekly recurrence and student own-seating access. Their presence does not establish a fresh passing test run. Production deployment and production behavior have not been verified in this review.
+
+The initial production release is planned to use a fresh Firestore dataset rather than migrating emulator or legacy data by default. Review rules, indexes, callable Functions, billing and deployment procedures before release.
 
 ## Development workflow
 

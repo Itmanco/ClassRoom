@@ -1,6 +1,8 @@
-#📚 Classroom Manager
+# 📚 Classroom Manager
 
 **English** | [日本語](README.ja.md)
+
+**Documentation review:** 2026-12-06 · **Source checkpoint:** `8446048` (`main`)
 
 Classroom Manager is a Vue 3 and Firebase web application for managing school data and creating explainable, teacher-controlled classroom seating plans.
 
@@ -12,17 +14,15 @@ It is being developed as both a functional school-management application and a p
 
 ## 🌐 Live Demo
 
-The application is deployed with GitHub Pages.
+**Frontend URL:** [ClassRoom on GitHub Pages](https://itmanco.github.io/ClassRoom/)
 
-> **Live application:** (https://itmanco.github.io/ClassRoom/)
-
-Deployment is handled through the project's `gh-pages` configuration.
+The repository configures GitHub Pages publication through `gh-pages`. The presence of a frontend URL does **not** independently establish that all Firebase callable Functions are deployed, that a production dataset is initialized, or that production workflows have been verified. A full demo requires a separately reviewed backend and suitable test accounts.
 
 ---
 
 ## 🚀 Current Status
 
-Classroom Manager currently supports the core school-management, administration, and seating-plan workflows end to end:
+The committed source contains the core school-management, administration, class-planning and scheduling workflows described below. Implemented code and existing test files are **not** evidence of a recent full regression pass or an approved production release.
 
 ```text
 Authenticated User
@@ -60,17 +60,19 @@ The application currently includes:
 - Local Firebase Authentication / Firestore / Functions emulator workflow with reusable imported emulator data
 - Multi-school context and active-school selection
 - Dedicated no-school state
-- Dashboard with active student, class, room, and course summaries
-- Student, course, building, room, and class management
-- Class Workspace with enrollments and seating plans
-- Manual seat assignment and explainable seating recommendations
-- Classroom-style seating visualization and room-layout preview
-- Configurable room geometry, desk grouping, and teacher position
-- Print-ready Excel seating-plan export with A4 landscape setup
-- English/Japanese interface and responsive navigation
-- GitHub Pages deployment tooling
+- Role-aware Dashboard summaries and scoped recent activity, including student own-class and own-seat views
+- Student, course, building, room, and class management; Class Workspace enrollments and seating plans
+- Class teacher assignments (`teacherUids`) and main-teacher designation (`mainTeacherUid`)
+- Dedicated student login-account linking and lifecycle through authorized callable Functions
+- School operating hours, school-local time zones and room reservations
+- Individual and weekly reservations, calendars/timeline, editing, cancellation and notes
+- Transactional room/day overlap protection and reservation-aware class period/archive operations
+- Manual seating and prioritized history-aware seating recommendations (sampled, not globally optimal)
+- Classroom visualization, room geometry, teacher position and print-ready Excel export
+- English/Japanese interface, responsive navigation and a documented future multilingual strategy
+- GitHub Pages **frontend** deployment tooling; Firebase backend deployment is separate
 
-The current security milestone is hardening membership identity/immutability and replacing the remaining broad school-domain Firestore rules with membership/role-aware authorization. Teacher management is the next major product-domain module after this security/documentation checkpoint.
+Foundational membership ID/`userUid` invariants and membership/role-aware school-domain rules are implemented. **Remaining pre-release work** includes reviewing privileged client-side membership mutations, client-created audit integrity, legacy `/artifacts/` rules, broader regression coverage, CI and an explicit production release review. A dedicated comprehensive teacher-management module remains a product decision, not a prerequisite for basic teacher class assignments.
 
 ---
 
@@ -127,6 +129,7 @@ Authenticated User
     ├── Courses
     ├── Buildings
     ├── Rooms
+    ├── Room Reservations / Calendar
     └── Classes
         └── Class Workspace
             ├── Overview
@@ -272,13 +275,13 @@ A class connects academic and physical school context.
 
 Current class information includes:
 
-- Course
-- Room
-- Academic year
-- Semester
+- Course and room
+- Academic year and semester
+- Class period (start and end dates)
+- Assigned teacher UIDs (`teacherUids`) and designated main teacher (`mainTeacherUid`)
 - Active/archive state
 
-The **Manage Class** action opens the Class Workspace.
+The **Manage Class** action opens the Class Workspace. Teacher assignments use school membership identities rather than a separate `teacherIds` collection. Safe class-period updates and archiving must account for existing future reservations.
 
 ---
 
@@ -298,6 +301,21 @@ Class Workspace
 This keeps enrollment and seating operations associated with the class they belong to.
 
 Enrollment and seating-plan managers support an optional `classId`, allowing them to operate as embedded class workflows.
+
+---
+
+# 🗓️ School Scheduling and Room Reservations
+
+ClassRoom stores school-local operating hours and a school time zone, which remains protected against changes after reservation history is present. The current reservation workflow includes:
+
+- School-wide weekday operating-hours configuration and validation.
+- One-off and weekly reservations within a class's dates and a room's availability.
+- Calendar navigation, daily room timeline, notes, edits and cancellation of single/future series occurrences.
+- Callable backend checks for role access, school/class/room ownership, operating hours and conflicts.
+- Transactional room/day coordination to reject overlapping reservation intervals.
+- Reservation-aware class-period update preview/apply and safe class archiving.
+
+Weekly occurrences share a `seriesId`; the inspected implementation does not create separate `reservationSeries` documents. Custom recurrence dates independent of the class period are not implemented. See `docs/ARCHITECTURE.md` and `docs/FIRESTORE_SCHEMA.md` for details.
 
 ---
 
@@ -348,7 +366,7 @@ Results can include:
 
 Translation and presentation remain responsibilities of the UI layer.
 
-This keeps the planning engine independent of Vue and Vue I18n.
+This keeps the planning engine independent of Vue and Vue I18n. The generator compares sampled unique candidates lexicographically; it is not an exhaustive optimizer or a guarantee of the globally best seating assignment. Dedicated engine regression tests and stronger input/history validation remain planned.
 
 ---
 
@@ -392,13 +410,7 @@ The generated workbook uses:
 - Vertical page centering
 - Compact print margins
 
-This functionality is implemented in:
-
-```text
-src/services/seatingPlanExportService.js
-```
-
-using ExcelJS.
+This functionality is implemented in `src/services/seatingPlanExportService.js` using ExcelJS. The Class Workspace passes the resolved main-teacher information to the export workflow; the intended workbook result still needs representative end-to-end verification. Some printed labels, including `Teacher` and `WHITEBOARD`, remain hardcoded in English and are not yet fully localized.
 
 ---
 
@@ -452,13 +464,11 @@ Initial language behavior:
 3. Use Japanese when the browser language resolves to `ja`.
 4. Use English for unsupported languages.
 
-The user can change the language from within the application.
+The user can change the language from within the application. The selection is stored in browser local storage, independently of the school's scheduling time zone. English is the fallback.
 
-The selected language is persisted locally.
+**English and Japanese are the only implemented languages.** Spanish and Italian are future expansion examples, not available options today. The roadmap proposes a shared locale registry, a data-driven selector and automated catalog consistency checks so new demo/release languages can be added without separate application forks. Localization of some errors, exports and regional formatting remains unfinished.
 
-New user-facing application text should use Vue I18n.
-
-See:
+New user-facing text should use Vue I18n. See:
 
 ```text
 docs/INTERNATIONALIZATION.md
@@ -478,17 +488,18 @@ schools/{schoolId}
 ├── members/{uid}
 ├── auditLogs/{logId}
 ├── students/{studentId}
+├── studentAccounts/{userUid}
 ├── buildings/{buildingId}
 ├── rooms/{roomId}
+├── roomReservations/{reservationId}
+├── roomReservationDays/{roomId}_{localDate}
 ├── courses/{courseId}
 └── classes/{classId}
     ├── enrollments/{studentId}
     └── seatingPlans/{seatingPlanId}
 ```
 
-School-owned data is scoped under the school document.
-
-Class-owned data is scoped under the corresponding class.
+School-owned data is scoped under the school document. Class enrollments and seating plans are class-scoped; room reservations are school-owned and refer to a class and room. Reservation-day documents are backend-managed conflict records, not public client-writable availability. Legacy `roomAvailability` and rules for `reservationSeries` exist, but the inspected backend does not persist standalone reservation series documents.
 
 See:
 
@@ -569,9 +580,9 @@ docs/ARCHITECTURE.md
 
 - Firebase Authentication
 - Cloud Firestore
-- Cloud Functions for Firebase
+- Callable Cloud Functions for Firebase (Node.js 22 runtime)
 - Firebase Emulator Suite (Auth / Firestore / Functions)
-- Firebase Admin SDK for callable Functions and local administrative scripts
+- Firebase Admin SDK for privileged user, student, school-settings, scheduling and class operations
 
 ## Seating-plan Export
 
@@ -700,7 +711,7 @@ Start the development server:
 npm run serve
 ```
 
-For Admin/auth/security work, run the full Firebase emulator set with the existing dataset in another terminal:
+For privileged account, scheduling and security work, use the Auth (`:9099`), Firestore (`:8080`) and Functions (`:5001`) emulators. **Only if `./emulator-data` already exists**, run this persisted-data workflow in another terminal:
 
 ```bash
 firebase emulators:start \
@@ -709,19 +720,14 @@ firebase emulators:start \
   --export-on-exit=./emulator-data
 ```
 
-Development mode connects the frontend to Auth `:9099`, Firestore `:8080`, and Functions `:5001`. Do not start an empty emulator unless that is intentional.
-
-Run ESLint:
+If the directory does not exist, decide whether to create a new local dataset or isolated disposable test fixtures first. Do not overwrite your persisted emulator data. Inspect the current Firebase initialization code to confirm that the frontend really targets emulators; configured emulator ports alone do not guarantee that connection.
 
 ```bash
-npm run lint
+npm run test:rules    # Six Firestore rules suites; not all callable tests
+npm run build         # Local dist/ output; does not deploy
 ```
 
-Create a production build:
-
-```bash
-npm run build
-```
+The root `npm run lint` (`vue-cli-service lint`) may autofix files. For a non-fixing check, use the installed ESLint CLI without `--fix`; review `git status -sb` after any lint command. Callable and scheduling tests require their documented emulator setup; see `docs/CONTRIBUTING.md`.
 
 ---
 
@@ -802,99 +808,55 @@ IDs and the intended Firebase environment should always be reviewed before runni
 
 ---
 
-# 🚀 Deployment
+# 🚀 Deployment and Release Readiness
 
-The project uses `gh-pages` for GitHub Pages deployment.
+The root `npm run deploy` builds and publishes the **frontend** to GitHub Pages via `gh-pages`. It does **not** deploy Firebase Functions, Firestore rules or indexes. Those backend resources use separate Firebase CLI deployment targets and require independent authorization and verification.
 
-The project contains the npm command:
+**Do not run deployment commands as part of routine documentation updates.** Before an approved release, review Firebase project selection, required callable Functions, authorization rules, indexes, emulator regressions, security debt, monitoring and billing. The first production Firestore dataset is intended to start clean—not by importing emulator/legacy data and not by resetting an existing live database.
 
-```json
-"deploy": "npm run build && gh-pages -d dist"
-```
+Release smoke tests should cover authorized/unauthorized roles and schools, accounts and student links, Dashboard, class teacher assignments, scheduling/room conflicts, seating plans, Excel export, audit events, and EN/JA presentation. GitHub commits and a reachable frontend URL do not prove a complete tested Firebase production deployment.
 
-A typical deployment check is:
-
-```bash
-npm run lint
-npm run build
-npm run deploy
-```
-
-After deployment, verify:
-
-- Application loading
-- Firebase Authentication
-- Firestore connectivity
-- Navigation
-- Active-school restoration
-- English/Japanese language switching
-- Class Workspace
-- Seating-plan generation
-- Excel export
+See `docs/FIREBASE_BILLING_RUNBOOK.md` and `docs/CONTRIBUTING.md` before any release.
 
 ---
 
 # ⚠️ Current Technical Debt
 
-The project is actively evolving. The legacy Classroom/Home implementation has already been removed and the Dashboard is now the default application page.
+The legacy Classroom/Home implementation has been removed, and the Dashboard is the default page. Canonical membership document ID/`userUid` checks and membership/role-aware school-domain Firestore access are **implemented foundations**, not remaining unchecked tasks.
 
-Known areas for future improvement include:
+Known work remaining before declaring production readiness includes:
 
-- Membership identity/immutability enforcement (`memberId == userUid`, immutable `userUid`)
-- Membership/role-aware Firestore authorization for students, buildings, rooms, courses, classes, enrollments, and seating plans
-- Moving remaining privileged membership mutations from direct client writes to trusted Cloud Functions
-- Broader automated test coverage and CI
-- Production logging/error handling review
-- Friendly localization of remaining Firebase/service/browser validation errors
-- Localized Excel export labels
-- Vue CLI vendor bundle size and a future Vue CLI → Vite migration review
+- Inventorying and hardening remaining privileged client-side membership writes.
+- Reviewing legacy `/artifacts/` access and integrity of client-created school audit records.
+- Extending automated rules, callable, scheduling, student and seating-engine regression coverage; adding CI.
+- Completing representative UI/export verification, security review, logging/error handling and Firebase release checks.
+- Localizing remaining Authentication/service/browser errors, Excel labels and regional formats.
+- Reviewing the existing Vue CLI bundle and any future modernization separately from feature work.
 
-These are tracked in the project documentation rather than hidden as implementation details.
+See `docs/TODO.md`, `docs/AUDIT_ROADMAP.md` and `docs/ROADMAP.md` for tracked scope and decisions.
 
 ---
 
 # 🗺️ Roadmap
 
-## Current checkpoint — Admin/security hardening
+## Current checkpoint — security verification and release readiness
 
-The Dashboard migration is complete. The current engineering checkpoint is to finish the authorization boundary around the canonical membership model before expanding the next major domain module.
-
-Current priorities:
-
-- Enforce membership document identity and `userUid` immutability
-- Harden school-domain Firestore rules so access depends on active membership/role rather than only an active account
-- Continue moving privileged membership operations behind trusted backend validation
-- Add automated regression coverage for critical Admin/security flows
-- Keep Activity Log coverage consistent as additional domain operations are added
+Class teacher assignments, student access foundations, membership-aware domain rules, school operating hours and reservations are implemented in committed source. The immediate priority is to complete the remaining privileged write/audit reviews, run and record critical regressions, and establish CI and a reviewed production release process.
 
 ---
 
 ## Teacher Management
 
-Teacher management is planned as the next major product-domain module rather than an Excel-only field.
-
-Planned functionality includes:
-
-- Teacher directory and teacher records
-- Assign one or more teachers to a class
-- Designate one teacher as the main teacher
-- Display assigned teachers in Class Workspace and class details
-- Use teacher information in Dashboard/class workflows
-- Print the main teacher's name on Excel seating plans
-
-A likely class relationship is:
+Assigned teachers and a designated main teacher already use school membership UIDs in each class document:
 
 ```js
 {
-  teacherIds: [
-    "teacher_001",
-    "teacher_002"
-  ],
-  mainTeacherId: "teacher_001"
+  teacherUids: ["firebase_teacher_uid"],
+  mainTeacherUid: "firebase_teacher_uid"
 }
 ```
 
-The Excel exporter should resolve the main teacher from application data rather than storing a teacher name directly inside export configuration.
+Class assignment UI, a scoped teacher directory callable and teacher-aware Class Workspace/Dashboard behavior are present. The main-teacher information is wired into the seating export call; the workbook output still warrants end-to-end verification. A separate comprehensive teacher profile/directory/management domain and additional teacher UX remain **future product decisions**, not implemented requirements.
 
 ---
 
@@ -929,13 +891,13 @@ Important documents include:
 - `ARCHITECTURE.md`
 - `FIRESTORE_SCHEMA.md`
 - `DECISIONS.md`
-- `SEATING_ENGINE.md`
-- `PLANNING_ENGINE.md`
+- `SEATING_ENGINE.md` / `PLANNING_ENGINE.md` / `PLANNING_ENGINE_ROADMAP.md`
 - `INTERNATIONALIZATION.md`
-- `ROADMAP.md`
-- `TODO.md`
-- `CHANGELOG.md`
-- `PROJECT_CONTEXT.md`
+- `FIREBASE_BILLING_RUNBOOK.md`
+- `AUDIT_ROADMAP.md`
+- `CONTRIBUTING.md` / `DEVELOPER_PROFILE.md`
+- `ROADMAP.md` / `TODO.md` / `CHANGELOG.md`
+- `PROJECT_CONTEXT.md` / `AI_CONTEXT.md` / `START_NEW_CHAT.md`
 
 The README is intended as the public project overview.
 

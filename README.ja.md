@@ -2,6 +2,8 @@
 
 [English](README.md) | **日本語**
 
+**文書レビュー日：** 2026-12-06 · **ソース確認基準：** `8446048`（`main`）
+
 Classroom Manager は、学校データの管理と、説明可能で教師が最終判断を行える座席表作成を目的とした Vue 3 + Firebase の Web アプリケーションです。
 
 学校・クラスの明確なコンテキスト、Firestore によるリアルタイムデータ、英語・日本語対応、説明可能な座席推薦、実際の教室運用を意識したワークフローを中心に設計しています。
@@ -12,17 +14,15 @@ Classroom Manager は、学校データの管理と、説明可能で教師が�
 
 ## 🌐 ライブデモ
 
-GitHub Pages を使用してアプリケーションを公開しています。
+**フロントエンド URL：** [GitHub Pages の ClassRoom](https://itmanco.github.io/ClassRoom/)
 
-> **Live application:** https://itmanco.github.io/ClassRoom/
-
-デプロイにはプロジェクトの `gh-pages` 設定を使用しています。
+リポジトリには `gh-pages` を使ったフロントエンド公開設定があります。ただし、URL の存在だけでは、すべての Firebase callable Functions のデプロイ、本番データの初期化、各機能の本番動作確認まで完了したことにはなりません。完全なデモには、別途確認したバックエンドと適切なテストアカウントが必要です。
 
 ---
 
 ## 🚀 現在の開発状況
 
-Classroom Manager では現在、学校管理・管理者操作・座席表作成までの主要なワークフローを一通り実行できます。
+コミット済みソースには、学校管理・管理者操作・クラス運用・座席表・スケジューリングの主要機能が実装されています。ただし、**実装やテストファイルの存在は、最新の全テスト合格や本番リリース承認を意味しません**。
 
 ```text
 認証済みユーザー
@@ -59,17 +59,19 @@ Class Workspace
 - 特権ユーザー操作用 callable Cloud Functions
 - 既存 Emulator データを import/export して再利用する Authentication / Firestore / Functions ローカル開発環境
 - 複数学校コンテキスト、使用中学校の選択、学校未所属状態
-- 有効な生徒・クラス・教室・コース件数を表示する Dashboard
-- 生徒、コース、建物、教室、クラス管理
-- Class Workspace、在籍登録、座席表管理
-- 手動座席割り当てと説明可能な座席推薦
-- 教室形式の座席表表示、教室レイアウトプレビュー
-- 教室形状、机グループ、教師用机位置の設定
-- A4 横向き設定を含む印刷向け Excel 座席表出力
-- 英語 / 日本語 UI とレスポンシブナビゲーション
-- GitHub Pages デプロイ設定
+- ロールに応じた Dashboard の件数・活動情報、生徒本人のクラス・座席表示
+- 生徒、コース、建物、教室、クラス管理、Class Workspace、在籍登録、座席表
+- `teacherUids` による担当教師割り当てと `mainTeacherUid` によるメイン教師指定
+- 権限検証済み callable Functions を使う生徒ログインアカウントの紐付け・ライフサイクル
+- 学校全体の営業時間、学校のタイムゾーン、教室予約
+- 単発・週次予約、カレンダー／タイムライン、編集、キャンセル、メモ
+- 日付・教室単位のトランザクションによる予約重複防止と、予約を考慮したクラス期間変更・アーカイブ
+- 手動座席設定と履歴を使う優先順位付き座席推薦（全探索による最適解保証はなし）
+- 教室プレビュー、机配置、教師用机位置、印刷向け Excel 座席表出力
+- 英語／日本語 UI、レスポンシブ対応、将来の多言語展開方針
+- GitHub Pages の**フロントエンド**公開設定（Firebase バックエンドのデプロイは別）
 
-現在のセキュリティ上の重点は、メンバーシップ ID / `userUid` の不変条件を強化し、残っている学校ドメイン Firestore ルールをメンバーシップ / ロール基準にすることです。このセキュリティ・ドキュメント整理の後、教師管理を次の主要ドメインとして進めます。
+メンバーシップ ID と `userUid` の不変条件、およびロール／メンバーシップ基準の学校ドメインルールは、すでに実装された基盤です。**リリース前の残課題**は、クライアントからの特権メンバーシップ更新、クライアント作成監査ログ、旧 `/artifacts/` ルール、回帰テスト拡充、CI、本番リリース審査などです。包括的な教師管理画面・モデルの追加は、既存の担当教師割り当てとは別の今後の検討事項です。
 
 ---
 
@@ -126,6 +128,7 @@ Firestore へのアクセスは service モジュールに分離しています�
     ├── コース
     ├── 建物
     ├── 教室
+    ├── 教室予約 / カレンダー
     └── クラス
         └── Class Workspace
             ├── 概要
@@ -269,13 +272,13 @@ Room Management には教室レイアウトのプレビュー機能もあり、�
 
 現在のクラス情報：
 
-- コース
-- 教室
-- 年度
-- 学期
+- コース・教室
+- 年度・学期
+- クラスの開始日・終了日
+- 担当教師 UID（`teacherUids`）とメイン教師 UID（`mainTeacherUid`）
 - 有効 / アーカイブ状態
 
-**Manage Class** から Class Workspace を開きます。
+**Manage Class** から Class Workspace を開きます。教師割り当てには学校メンバーシップの UID を使用し、別の `teacherIds` コレクションを前提としません。クラス期間変更・アーカイブ時は将来の予約を保護する必要があります。
 
 ---
 
@@ -295,6 +298,21 @@ Class Workspace
 これにより、在籍登録や座席表の操作を対象クラスのコンテキスト内で行えます。
 
 EnrollmentManager と SeatingPlanManager は任意の `classId` を受け取ることができ、Class Workspace 内の埋め込みワークフローとして動作できます。
+
+---
+
+# 🗓️ 学校スケジュールと教室予約
+
+ClassRoom は学校全体の営業時間と学校のタイムゾーンを管理します。予約履歴ができた後はタイムゾーン変更を制限します。現在の予約ワークフローには次の機能があります。
+
+- 曜日ごとの学校営業時間の設定と整合性チェック
+- クラス期間・教室の空き状況に基づく単発／週次予約
+- カレンダー、日別タイムライン、メモ、単発／今後の週次予約の編集・キャンセル
+- callable バックエンドによる権限、学校・クラス・教室、営業時間、競合の検証
+- 教室／日付単位のトランザクションによる重複予約防止
+- 予約を考慮したクラス期間変更のプレビュー・適用と安全なクラスアーカイブ
+
+週次予約は同じ `seriesId` を持つ予約レコードとして保存され、独立した `reservationSeries` ドキュメントは現在作成しません。クラス期間とは独立した任意の週次予約開始日・終了日は未実装です。詳細は `docs/ARCHITECTURE.md` と `docs/FIRESTORE_SCHEMA.md` を参照してください。
 
 ---
 
@@ -345,7 +363,7 @@ EnrollmentManager と SeatingPlanManager は任意の `classId` を受け取る�
 
 翻訳と表示は UI レイヤーで行います。
 
-これにより、座席エンジンを Vue や Vue I18n から独立させています。
+これにより、座席エンジンを Vue や Vue I18n から独立させています。現在のエンジンは重複を除くサンプル候補を優先順位に従って比較する方式で、全探索や大域的な最適解を保証しません。専用回帰テストや入力・履歴検証の強化は今後の課題です。
 
 ---
 
@@ -389,13 +407,7 @@ EnrollmentManager と SeatingPlanManager は任意の `classId` を受け取る�
 - 垂直方向中央配置
 - コンパクトな印刷余白
 
-実装ファイル：
-
-```text
-src/services/seatingPlanExportService.js
-```
-
-ExcelJS を使用しています。
+Excel 出力は `src/services/seatingPlanExportService.js` で ExcelJS を使って実装しています。クラスのメイン教師情報はエクスポート処理へ渡されていますが、実際のワークブック出力については代表的な操作での結合テストが必要です。`Teacher` や `WHITEBOARD` など、一部の印刷ラベルは英語に固定されており、完全な国際化は未完了です。
 
 ---
 
@@ -451,13 +463,11 @@ Classroom Manager は現在以下の言語に対応しています。
 3. ブラウザ言語が `ja` の場合は日本語
 4. その他の未対応言語では英語
 
-アプリ内で言語を変更できます。
+アプリ内で言語を変更でき、選択内容は学校のスケジュール用タイムゾーンとは独立してブラウザのローカルストレージに保存されます。既定・フォールバック言語は英語です。
 
-選択した言語はローカルに保存されます。
+**現時点で実装済みの言語は英語と日本語のみです。** スペイン語・イタリア語は将来の追加候補で、現在選択できる言語ではありません。将来的には共通の言語登録設定、動的言語セレクター、翻訳カタログの自動整合性検証によって、言語ごとにアプリやデータベースを分けずにデモ／公開を支援する方針です。エラー文、Excel 出力、地域別書式には未対応部分があります。
 
-新しいユーザー向けテキストは Vue I18n を使用する方針です。
-
-詳細：
+新しいユーザー向けテキストには Vue I18n を使用します。詳細：
 
 ```text
 docs/INTERNATIONALIZATION.md
@@ -477,17 +487,18 @@ schools/{schoolId}
 ├── members/{uid}
 ├── auditLogs/{logId}
 ├── students/{studentId}
+├── studentAccounts/{userUid}
 ├── buildings/{buildingId}
 ├── rooms/{roomId}
+├── roomReservations/{reservationId}
+├── roomReservationDays/{roomId}_{localDate}
 ├── courses/{courseId}
 └── classes/{classId}
     ├── enrollments/{studentId}
     └── seatingPlans/{seatingPlanId}
 ```
 
-学校に属するデータは学校ドキュメント配下に保存します。
-
-クラスに属するデータは対象クラス配下に保存します。
+学校に属するデータは学校ドキュメント配下に保存します。在籍登録と座席表はクラス配下にあり、教室予約は学校配下からクラス・教室を参照します。`roomReservationDays` はバックエンド専用の競合調整レコードで、クライアントから直接書き込めません。旧 `roomAvailability` と `reservationSeries` 用ルールは存在しますが、現在の実装では独立した週次予約シリーズドキュメントを作成しません。
 
 詳細：
 
@@ -568,9 +579,9 @@ docs/ARCHITECTURE.md
 
 - Firebase Authentication
 - Cloud Firestore
-- Cloud Functions for Firebase（特権ユーザー管理）
+- Callable Cloud Functions for Firebase（Node.js 22）
 - Firebase Emulator Suite（Auth / Firestore / Functions）
-- callable Functions およびローカル管理スクリプト用 Firebase Admin SDK
+- 特権ユーザー・生徒・学校設定・予約・クラス操作に使用する Firebase Admin SDK
 
 ## 座席表 Excel 出力
 
@@ -697,7 +708,7 @@ npm install
 npm run serve
 ```
 
-特権操作を安全にテストする場合は、別ターミナルで既存データを読み込んでローカル Emulator を起動します。
+特権ユーザー・予約・セキュリティ操作の開発には Authentication (`:9099`)、Firestore (`:8080`)、Functions (`:5001`) の Emulator を使用します。**`./emulator-data` が既に存在する場合にのみ**、別ターミナルで次の既存データ保持コマンドを使用します。
 
 ```bash
 firebase emulators:start \
@@ -706,19 +717,14 @@ firebase emulators:start \
   --export-on-exit=./emulator-data
 ```
 
-開発時の Vue アプリは Authentication (`:9099`)、Firestore (`:8080`)、Functions (`:5001`) のローカル Emulator に接続します。意図的に空データで検証する場合を除き、`--import=./emulator-data` を外さないでください。
-
-ESLint：
+保存データがない場合は、ローカル開発データを新規作成するか、独立したテスト用データを用意するか先に判断します。普段の Emulator データをテストで上書きしないでください。また、Firebase 設定に Emulator ポートがあるだけでは Vue アプリの接続先は保証されないため、初期化コードを確認してください。
 
 ```bash
-npm run lint
+npm run test:rules    # Firestore rules の6テスト。callableテストは別
+npm run build         # dist/ を生成するがデプロイはしない
 ```
 
-本番ビルド：
-
-```bash
-npm run build
-```
+ルートの `npm run lint`（`vue-cli-service lint`）はファイルを自動修正する場合があります。非修正の確認には `--fix` を付けずに ESLint CLI を使用し、lint 後も `git status -sb` を確認してください。Callable／予約テストの必要な Emulator 構成は `docs/CONTRIBUTING.md` を参照してください。
 
 ---
 
@@ -795,99 +801,55 @@ node scripts/createTestSchool.js
 
 ---
 
-# 🚀 デプロイ
+# 🚀 デプロイとリリース前確認
 
-GitHub Pages へのデプロイには `gh-pages` を使用しています。
+ルートの `npm run deploy` は `gh-pages` を使った **GitHub Pages フロントエンド公開**です。Firebase Functions、Firestore ルール、インデックスはデプロイされず、別の Firebase CLI ターゲットと承認・検証が必要です。
 
-npm コマンド：
+**ドキュメント更新時にデプロイコマンドを実行しないでください。** 承認済みリリースに先立って、Firebase プロジェクト、必須 callable Functions、認可ルール、インデックス、Emulator 回帰テスト、未完了のセキュリティ課題、監視、課金を確認します。初回本番 Firestore は新しいデータセットを想定し、Emulator／旧データを取り込まず、既存の本番データを初期化・削除する指示でもありません。
 
-```json
-"deploy": "npm run build && gh-pages -d dist"
-```
+本番動作確認では、権限別・学校別アクセスと拒否、アカウント／生徒紐付け、Dashboard、担当教師、教室予約／競合防止、座席表、Excel 出力、監査ログ、英日表示などを対象にします。GitHub のコミットやフロントエンド URL だけでは、Firebase バックエンド全体の本番デプロイやテスト合格を証明できません。
 
-一般的なデプロイ手順：
-
-```bash
-npm run lint
-npm run build
-npm run deploy
-```
-
-デプロイ後は以下を確認します。
-
-- アプリケーション起動
-- Firebase Authentication
-- Firestore 接続
-- ナビゲーション
-- 使用中学校の復元
-- 英語 / 日本語切り替え
-- Class Workspace
-- 座席表生成
-- Excel 出力
+詳細は `docs/FIREBASE_BILLING_RUNBOOK.md` と `docs/CONTRIBUTING.md` を参照してください。
 
 ---
 
 # ⚠️ 現在の技術的課題
 
-旧 Classroom/Home 実装はすでに削除され、Dashboard が現在のデフォルト画面です。
+旧 Classroom/Home は削除済みで、Dashboard がデフォルト画面です。メンバーシップ document ID／`userUid` の不変条件と、学校ドメインのメンバーシップ／ロール基準 Firestore ルールは、**今後の課題ではなく実装済みの基盤**です。
 
-主な今後の改善点：
+本番リリース前の主な残課題：
 
-- メンバーシップの ID / `userUid` 不変条件の強制
-- 生徒・建物・教室・コース・クラス・在籍・座席表に対するメンバーシップ / ロール基準の Firestore 権限
-- 残っている特権メンバーシップ更新処理の Cloud Functions 移行
-- 重要な Admin / セキュリティフローの自動テストと CI
-- 本番向けログ / エラーハンドリングの見直し
-- Firebase / service / ブラウザ検証エラーのユーザーフレンドリーな国際化
-- Excel 出力ラベルの国際化
-- Vue CLI vendor bundle サイズと将来的な Vue CLI → Vite 移行検討
+- クライアント側に残る特権メンバーシップ更新処理の確認・強化
+- 旧 `/artifacts/` のアクセス権とクライアント作成監査ログの完全性確認
+- ルール・callable・予約・生徒・座席推薦エンジンの回帰テスト拡充と CI 導入
+- 代表的な UI／Excel 出力テスト、セキュリティ審査、ログ・エラー処理と Firebase リリース確認
+- Authentication／サービス／ブラウザのエラー、Excel ラベル、地域別書式の国際化
+- Vue CLI バンドルと将来のツールチェーン刷新の別途検討
 
-これらはプロジェクトドキュメント内で継続的に管理します。
+詳細は `docs/TODO.md`、`docs/AUDIT_ROADMAP.md`、`docs/ROADMAP.md` を参照してください。
 
 ---
 
 # 🗺️ ロードマップ
 
-## 現在のチェックポイント — Admin / セキュリティ強化
+## 現在のチェックポイント — セキュリティ検証とリリース準備
 
-Dashboard への移行は完了しています。次の大きなドメインを追加する前に、正規メンバーシップモデル周辺の認可境界を完成させます。
-
-現在の優先事項：
-
-- メンバーシップ document ID と `userUid` の一致・不変性を強制
-- 学校ドメイン Firestore ルールを、有効アカウントだけでなく有効メンバーシップ / ロール基準に変更
-- 残っている特権メンバーシップ操作を信頼できるバックエンド検証へ移行
-- 重要な Admin / セキュリティフローの自動回帰テストを追加
-- 新しいドメイン操作を追加する際に Activity Log のカバレッジを維持
+担当教師のクラス割り当て、生徒アカウント／本人向け表示、メンバーシップ基準の学校ドメインルール、学校営業時間と予約はコミット済みソースに実装されています。次の重点は、残る特権更新・監査ログの検証、重要な回帰テストの実行結果記録、CI、本番リリース手順の整備です。
 
 ---
 
 ## 教師管理
 
-教師情報は Excel 専用の文字列ではなく、次の主要ドメインとして実装する予定です。
-
-予定している機能：
-
-- 教師一覧・教師レコード管理
-- 1つのクラスに複数教師を割り当て
-- メイン教師の指定
-- Class Workspace / クラス詳細で担当教師を表示
-- Dashboard やクラス運用で教師情報を利用
-- Excel 座席表にメイン教師名を出力
-
-想定しているクラスとの関連：
+教師割り当て・メイン教師の指定には、すでにクラスドキュメント内で学校メンバーシップの UID を使用します。
 
 ```js
 {
-  teacherIds: [
-    "teacher_001",
-    "teacher_002"
-  ],
-  mainTeacherId: "teacher_001"
+  teacherUids: ["firebase_teacher_uid"],
+  mainTeacherUid: "firebase_teacher_uid"
 }
 ```
 
-Excel 出力設定に教師名を直接保存するのではなく、アプリケーションの教師データからメイン教師を取得する設計を予定しています。
+クラスの担当教師 UI、権限を限定した教師一覧 callable、Class Workspace／Dashboard の教師向け表示は実装されています。メイン教師情報は座席表 Excel 出力処理に渡されますが、ワークブックでの結果は結合テストが必要です。独立した包括的な教師プロフィール・一覧・管理ドメインや UI の拡張は、**今後の製品方針の検討事項**であり、現時点で実装済みの機能ではありません。
 
 ---
 
@@ -922,14 +884,13 @@ docs/DOCUMENTATION_INDEX.md
 - `ARCHITECTURE.md`
 - `FIRESTORE_SCHEMA.md`
 - `DECISIONS.md`
-- `SEATING_ENGINE.md`
-- `PLANNING_ENGINE.md`
+- `SEATING_ENGINE.md` / `PLANNING_ENGINE.md` / `PLANNING_ENGINE_ROADMAP.md`
 - `INTERNATIONALIZATION.md`
-- `ROADMAP.md`
-- `TODO.md`
-- `CHANGELOG.md`
 - `FIREBASE_BILLING_RUNBOOK.md`
-- `PROJECT_CONTEXT.md`
+- `AUDIT_ROADMAP.md`
+- `CONTRIBUTING.md` / `DEVELOPER_PROFILE.md`
+- `ROADMAP.md` / `TODO.md` / `CHANGELOG.md`
+- `PROJECT_CONTEXT.md` / `AI_CONTEXT.md` / `START_NEW_CHAT.md`
 
 README は GitHub 上でプロジェクト全体を理解するための概要です。
 

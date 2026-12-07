@@ -1,241 +1,153 @@
 # AI Context
 
-**Last verified against source:** 2026-09-06
+**Last reviewed against source:** 2026-12-07
+**Source checkpoint:** `b154e7b` (`main`; current source/configuration and maintained project documents)
+
+This is a concise development handoff for the committed ClassRoom repository, **not** evidence of a newly passing test suite, fully audited security, complete backend deployment or production readiness. Verify important details against current code before implementing changes.
 
 ## Project
 
-Classroom Manager is a Vue 3 + Firebase school/classroom management application with multi-school context, English/Japanese UI, an explainable seating engine, classroom-style seating visualization, Excel export, and an increasingly strict Admin/security model.
+ClassRoom (Classroom Manager) is a Vue 3 + Firebase school/classroom management and planning project with multi-school ownership, role-aware administration, English/Japanese UI, room scheduling and reservations, explainable seating recommendations, classroom visualization and Excel export.
 
-Repository:
+Repository: `Itmanco/ClassRoom`
+Local Mac path: `~/Projects/ClassRoom`
 
-```text
-Itmanco/ClassRoom
-```
-
-## Current architecture
+## Current architecture and navigation
 
 ```text
-Authenticated User
-├── users/{uid}
-├── available school memberships
-└── Active School
-    ├── Dashboard
-    ├── Students
-    ├── Courses
-    ├── Buildings
-    ├── Rooms
-    ├── Classes
-    │   └── Class Workspace
-    │       ├── Overview
-    │       ├── Students / Enrollments
-    │       └── Seating Plans
+Authenticated User / global user profile
+└── Available Schools → Active School
+    ├── Dashboard (role-aware)
+    ├── Students / Courses / Buildings / Rooms
+    ├── Room Reservations / calendar and timeline
+    ├── Classes → selected Class Workspace
+    │   ├── Overview
+    │   ├── Students / Enrollments
+    │   └── Seating Plans / recommendations / export
+    ├── Settings
     └── Admin (authorized roles only)
+        ├── Schools (System Admin)
+        ├── Users (System Admin / School Admin)
+        └── Activity Log (role- and school-scoped)
 ```
+
+The exact navigation is role-dependent. `DashboardPage.vue` is the default page; its active summaries and scoped Recent Activity are implemented (`getDashboardActivity`). Student dashboards show permitted class and own-seat information via dedicated callables. **Messages/announcements remain a placeholder.** Old Classroom/Home components and `classroomService.js` are retired; do not reintroduce them as current architecture. Clear selected class when school context changes.
+
+Vue presentation calls services for Firestore access and callable Functions for trusted privileged operations. Firestore rules and backend authorization, not hidden UI controls, enforce access. The seating engine in `src/engine/seating/` is framework-independent; Excel generation is in `src/services/seatingPlanExportService.js`.
 
 ## Canonical identity and authorization
 
-Firebase Authentication UID is canonical:
-
 ```text
-users/{uid}
-schools/{schoolId}/members/{uid}
+Firebase Authentication uid
+├── users/{uid}
+│   ├── systemRole: system-admin | null
+│   ├── active: true | false
+│   └── activeSchool (preference, not authorization)
+└── schools/{schoolId}/members/{uid}
+    ├── userUid: uid
+    ├── role: school-admin | teacher | student
+    └── active: true | false
 ```
 
-Global authorization:
+- Firebase Auth UID is canonical. Never use legacy `users/{uid}.role` or school-list fields as authorization fallbacks.
+- Inactive global users must not regain access through stale client state. Membership status, school role and assigned-class ownership further narrow access.
+- System Admin manages global schools/users, system role, global user lifecycle and selected-school plus system audit history; it cannot change its own system role or archive itself, and the last active System Admin is protected.
+- School Admin must have an active `school-admin` membership, manages only authorized schools/users and cannot change or remove its own school membership. User discovery uses scoped callable `getSchoolUsers`, not broad `/users/{uid}` reads.
+- School class documents use `teacherUids` and `mainTeacherUid` (membership UIDs). Assigned teachers have scoped class/student/seating access; main teachers have additional seating lifecycle rights. A separate comprehensive teacher management/profile module is **not** implemented.
+- Academic `students/{studentId}` and login accounts are distinct. Backend-managed `studentAccounts/{uid}` links students to Auth identities. Student views use `getStudentClassInfo` and `getStudentOwnSeating`, not unrestricted roster or seating-plan document reads.
+
+## Trusted callable Functions
+
+At the reviewed implementation checkpoint, `functions/index.js` exports **22 callable Functions** (source inventory, not deployed-service verification):
 
 ```text
-users/{uid}.systemRole === "system-admin"
+Identity/admin:
+  createUser, getSchoolUsers, getClassTeacherDirectory,
+  updateManagedUser, setManagedUserActive, setSystemRole
+Student identity/access:
+  getStudentClassInfo, getStudentOwnSeating, createStudentAccount,
+  setStudentActive, setStudentAccountActive,
+  linkStudentAccount, unlinkStudentAccount
+Dashboard and school settings:
+  getDashboardActivity, saveSchoolOperatingHours, updateSchoolTimeZone
+Reservations:
+  createRoomReservation, createWeeklyRoomReservations,
+  cancelRoomReservations, updateRoomReservations
+Class lifecycle:
+  updateClassWithReservations, archiveClassSafely
 ```
 
-School authorization:
-
-```text
-schools/{schoolId}/members/{uid}.role
-```
-
-Membership roles:
-
-```text
-school-admin
-teacher
-student
-```
-
-`users/{uid}.role` is legacy and must not be used for authorization. Archived users have `users/{uid}.active === false` and are blocked from normal application access.
-
-## Admin architecture
-
-System Admin:
-
-- Schools
-- Users
-- Activity Log
-- System-role changes
-- Global account archive/reactivate
-
-School Admin:
-
-- Users for the administered school
-- Membership management for other users in that school
-- Activity Log for the selected/authorized school
-- No global Schools administration
-- No System Admin role controls
-
-School Admin user discovery uses callable `getSchoolUsers`; do not weaken `/users/{uid}` read rules to make the UI work.
-
-## Privileged callable functions
-
-Current exports in `functions/index.js`:
-
-```text
-createUser
-getSchoolUsers
-updateManagedUser
-setManagedUserActive
-setSystemRole
-```
-
-Important protections:
-
-- inactive actor accounts are rejected
-- School Admin scope is verified server-side for applicable calls
-- School Admin cannot administer a target outside the requested school
-- System Admin cannot change their own system role
-- a System Admin cannot archive their own account
-- the last active System Admin cannot be demoted or archived
-- `createUser` rolls back the Auth account if later profile/membership creation fails
+The Functions use Node.js 22 and second-generation callable APIs. Do not infer that every client-side membership or school-domain write has migrated to trusted callables. Check current function exports, frontend call sites, rules and emulator results before proposing deployment or authorization changes.
 
 ## Audit architecture
-
-Collections:
 
 ```text
 schools/{schoolId}/auditLogs/{logId}
 systemAuditLogs/{logId}
 ```
 
-Rule: **affected resource determines audit destination, not actor role**.
+**Audit destination follows the affected resource, not the actor.** For `user.updated`, `user.archived` and `user.reactivated`, write one school event for each membership of the **target** user and no duplicate system event; when the target has no memberships, write exactly one system event. `user.created` goes to its initial school audit or the system audit when no school is assigned.
 
-For a target user with memberships in School A/B/C:
+System Admin Activity Log merges only the **selected school** and system history, not all school logs. Current audit coverage also includes student/seating/class changes and backend-managed school settings/reservation operations, but **full lifecycle coverage is not verified**. Some authorized client-created school audit records remain; their integrity needs review. Client updates/deletes of audit records are denied. Keep event attribution and authorization separate from UI-supplied roles.
 
-```text
-School A → user.updated / user.archived / user.reactivated
-School B → same action
-School C → same action
-System  → no duplicate event
-```
+## School scheduling, room reservations and class lifecycle
 
-For a target user with zero memberships:
+- School-wide `operatingHours` governs all rooms: seven day-of-week schedules, each with nonoverlapping local `HH:mm` intervals; empty intervals mean a closed day. Legacy `roomAvailability` is not the authoritative scheduling source.
+- The school `timeZone` is protected against changes once reservation history exists. Keep school-local scheduling rules distinct from display locale.
+- Reservation callables validate role, school/class/room relationships, class period, school hours and overlapping room bookings; `roomReservationDays/{roomId}_{localDate}` coordinates conflicts transactionally.
+- One-off and weekly reservations are implemented, with notes, calendar/day timeline, editing and cancellation. Weekly occurrences share `seriesId`, use class-period dates and are capped at 60 occurrences; the backend does **not** create separate `reservationSeries` documents.
+- `updateClassWithReservations` provides preview/apply handling for affected future reservations; `archiveClassSafely` protects existing future bookings. Preserve reservation and audit history. Custom weekly date ranges independent of class dates are **not currently implemented**.
 
-```text
-systemAuditLogs → one event
-```
+## Seating and Excel export
 
-`user.created` is school-scoped when a school is assigned and system-scoped when there is no school.
+- `src/engine/seating/SeatingEngine.js` samples and ranks unique candidate assignments by lexicographic priorities: repeated historical desk **partners**, then repeated **desks**, then repeated exact **seats** (latest indexed history). It uses `Math.random()`, not exhaustive optimization or a global-best guarantee.
+- Teacher selects or adjusts recommended assignments and explicitly saves. History eligibility, malformed input, duplicate IDs/positions and dedicated engine unit tests remain hardening areas. See `SEATING_ENGINE.md`, `PLANNING_ENGINE.md` and `PLANNING_ENGINE_ROADMAP.md`.
+- Room geometry (desk count, seats per desk/row, teacher position) is separate from saved student assignments. Teacher positions: `front-left`, `front-right`, `back-left`, `back-right`; older rooms fall back to `front-left`.
+- ExcelJS exports printable `.xlsx` seating plans; main-teacher information is passed to export, but the workbook result needs end-to-end verification. Some labels (`Teacher`, `WHITEBOARD`, `Seating Plan`) remain hardcoded English.
 
-System Admin Activity Log combines only the selected school's events with system events. It intentionally does not load every school's log.
+## Internationalization
 
-## Current Admin UX
+- Implemented locales: **English (`en`) and Japanese (`ja`)** through Vue I18n, English fallback, saved browser preference and base browser-language detection. The selector currently has hardcoded EN/JA options.
+- Spanish (`es`) and Italian (`it`) are **future demo/release examples**, not implemented languages. One shared codebase is preferred; a centralized locale registry, selector and automated catalog checks are proposed, not implemented.
+- Keep translation keys aligned, localize at UI/export boundaries, and never translate Firestore IDs or canonical role/status codes. Interface language does **not** change school time zone or reservation timestamps. Error messages, Excel labels and regional formatting remain incomplete.
 
-`AdminUserManager.vue` currently supports:
+## Current security and testing boundaries
 
-- search/status filtering
-- explicit Refresh action (EN `Refresh`, JA `更新`)
-- profile editing (`firstName`, `lastName`, `displayName`, `language`)
-- school membership badges and active/inactive membership state
-- membership create/role/status/remove operations within authorization scope
-- global account archive/reactivate for System Admin
-- system-role management for System Admin
+**Implemented foundations:** membership document ID equals `userUid` at creation, immutable `userUid` updates, membership/role-aware school-domain rules, assigned-teacher and student-own-data controls, and trusted backend reservation/class lifecycle operations. Do **not** describe these as all still missing.
 
-## Dashboard
+**Outstanding pre-release work:** review/migrate remaining privileged direct-client membership mutations; restrict/retire broad legacy `/artifacts/{appId}/students` and `/artifacts/{appId}/classrooms` rules; review client-created audit attribution/integrity; expand callable, rules, student, scheduling and seating-engine coverage; establish CI and perform a production security/release review.
 
-`DashboardPage.vue` is the default page. It shows active counts for:
+Rule/callable/helper test files exist under `tests/firestore/`, `tests/functions/` and `functions/test/`. Their existence is **not a freshly passing run**. Root `npm run test:rules` executes six Firestore rules suites; callable tests are separate and require their intended emulator processes. `npm run lint` uses Vue CLI and may autofix files; prefer non-fixing checks for inspection. Root `npm run build` creates `dist/` but does not deploy.
 
-- students
-- classes
-- rooms
-- courses
-
-Recent Activity and Messages are placeholders only.
-
-The old Classroom/Home components/services have been removed. Do not plan new work around `ClassroomPage.vue`, `MyClassroom.vue`, `StudentDesk.vue`, or `classroomService.js`.
-
-## Teacher position values
-
-```text
-front-left
-front-right
-back-left
-back-right
-```
-
-Older rooms fall back to `front-left`.
-
-## Planning Engine
-
-Location:
-
-```text
-src/engine/seating/
-```
-
-Priority:
-
-1. Previous partners
-2. Previous desks
-3. Previous exact seats
-
-Principle: **Recommend, don't decide.**
-
-## Excel export
-
-Location:
-
-```text
-src/services/seatingPlanExportService.js
-```
-
-Uses `ExcelJS` and exports saved plans with classroom geometry and print-oriented setup.
-
-## Current security gap
-
-Do not overstate Firestore authorization. Admin paths are role-aware, but several school-domain collections still allow read/write to any active user. Current next security work:
-
-1. enforce `memberId == userUid` on membership creation
-2. prevent membership `userUid` mutation
-3. harden domain collection rules around active school membership/role
-4. move remaining privileged membership mutation to trusted callable functions where appropriate
-5. add automated regression tests/CI
-
-## Emulator workflow
-
-Always preserve the existing emulator dataset unless an empty emulator is explicitly intended:
+## Emulator and production boundaries
 
 ```bash
 cd ~/Projects/ClassRoom
+# Only when ./emulator-data already exists:
 firebase emulators:start \
   --only functions,auth,firestore \
   --import=./emulator-data \
   --export-on-exit=./emulator-data
 ```
 
-`emulator-data/` and `emulator-data.zip` are ignored local artifacts and must not be committed.
+Preserve saved emulator data. For isolated tests, use separate disposable fixtures; never overwrite usual emulator data accidentally. Verify the Vue Firebase initialization actually connects to local emulators. `emulator-data/`, local service-account keys and other secrets must not be committed.
 
-## Development rules
+`.firebaserc` sets the `default` alias to `classroom-b81c6`; **confirm target project and endpoints before any privileged operation**. Root `npm run deploy` builds/publishes the **GitHub Pages frontend only**. Firebase Functions, rules and indexes deploy separately; deployment and billing changes require explicit review/approval. The planned **first production Firestore dataset starts fresh**, without copying emulator/legacy records; do not interpret this as permission to wipe existing live data. Follow `FIREBASE_BILLING_RUNBOOK.md`.
 
-- Work incrementally; avoid speculative rewrites.
-- Do not weaken Firestore rules to solve UI access problems.
-- Keep Firebase Auth UID canonical.
-- Never use legacy `users/{uid}.role` for authorization.
-- All new user-visible strings must have aligned EN/JA i18n keys.
-- Do not claim a security/audit change is complete until it has been tested.
-- Prefer exact file/function/current-code/replacement/test guidance when making code changes.
-- Keep documentation synchronized as a full project state, not as disconnected update fragments.
+## Working rules for future AI-assisted development
 
-## Immediate sequence
+- Work **review-first, approval-before-edit**. Inspect exact code/doc sources, propose targeted changes, obtain approval, then apply and inspect the diff. **Do not commit, push, deploy, change billing, delete data or reset emulators without explicit authorization.**
+- Prefer **simple batched terminal commands** for the user's Mac, with precise paths and nonmutating verification first. Stage only intended files. Do not claim an operation or a test succeeded without its output.
+- Keep school/class ownership explicit; validate backend/rules, not only UI controls. Avoid speculative rewrites and preserve stable Firestore IDs, archived references and audit invariants.
+- Separate implemented source, test-file presence, executed test results, committed code, deployed resources and verified production behavior.
+- Keep EN/JA catalogs aligned and distinguish proposed multilingual expansion from current behavior.
+- For substantial documentation revisions, preserve accurate material; review the proposed changes and resulting patch before committing. Keep `README.md` and `README.ja.md` synchronized.
+- Use `DOCUMENTATION_INDEX.md` to navigate the maintained documentation; prioritize actual code/rules/configuration over outdated historical notes. Consult `PROJECT_CONTEXT.md`, `ARCHITECTURE.md`, `FIRESTORE_SCHEMA.md`, `TODO.md`, `ROADMAP.md`, `DECISIONS.md`, `CONTRIBUTING.md`, `START_NEW_CHAT.md` and relevant specialist documents.
 
-1. Finish the current Admin/security documentation checkpoint and commit the tested audit/account-lifecycle changes.
-2. Enforce membership identity/immutability invariants.
-3. Harden remaining school-domain Firestore rules.
-4. Add automated regression coverage for critical authorization/audit flows.
-5. Begin the Teachers module after the security boundary is stable.
+## Immediate development priorities (not approvals to implement)
+
+1. Finish documentation synchronization (`AI_CONTEXT.md`, `START_NEW_CHAT.md`, `DOCUMENTATION_INDEX.md`) and review cross-document consistency.
+2. Verify relevant lint/build/rules/callable/UI workflows and record reproducible results without unintended data changes.
+3. Address remaining membership, legacy Firestore and audit-integrity boundaries before production.
+4. Add targeted seating-engine tests and CI; review export/localization and reservation edge cases.
+5. Decide additional Teachers-domain, messaging, recurrence and multilingual scope explicitly rather than treating them as completed work.

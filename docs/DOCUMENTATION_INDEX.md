@@ -2,74 +2,73 @@
 
 This directory is the maintained documentation set for Classroom Manager.
 
-**Last synchronized with source:** 2026-09-06
-**Documentation audit:** In progress
-**Audit baseline commit:** `36f00d4`
+**Documentation inventory and index review:** 2026-12-09
+**Repository checkpoint:** `d047c85` (`main`; final preceding handoff commit)
+**Original source-audit baseline:** `36f00d4` (historical)
+**Synchronization status:** Maintained documentation reviewed and incrementally updated through the checkpoint above; a final cross-document consistency pass and fresh application test/deployment verification remain separate work.
 
-During an incremental documentation update, individual
-documents may have different verification dates.
+The repository tree at this checkpoint contains **19 Markdown documents in `docs/`**, including this index and the dated historical handoff, plus two root README files. Document-level review dates and source checkpoints vary. This index is a map of the documentation, **not** proof that all current source paths, tests or production services were independently reverified on 2026-12-09.
 
 ## Start here
 
 | Document | Purpose |
 | --- | --- |
-| `../README.md` | Public project overview, features, setup, deployment |
-| `../README.ja.md` | Japanese version of the public project overview, features, setup, deployment |
-| `PROJECT_CONTEXT.md` | Current product state, roles, current milestone |
-| `ARCHITECTURE.md` | Application architecture and ownership/security boundaries |
-| `FIRESTORE_SCHEMA.md` | Collections, identity model, audit schema, current rule status |
-| `ROADMAP.md` | Product/engineering milestones |
-| `TODO.md` | Current actionable backlog |
-| `CHANGELOG.md` | Completed milestone history |
-| `FIREBASE_BILLING_RUNBOOK.md` | Safe Cloud Functions billing/deployment/monitoring/shutdown procedure |
-| `AUDIT_ROADMAP.md` | Audit coverage, scope rules, security-hardening stages |
+| [../README.md](../README.md) | English public overview, implemented features, local development and release boundaries |
+| [../README.ja.md](../README.ja.md) | Japanese counterpart to the English public README; keep product claims aligned |
+| [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) | Current implemented product state, roles, scheduling and release boundaries |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Vue/Firebase architecture, callable boundaries, authorization and scheduling flows |
+| [FIRESTORE_SCHEMA.md](FIRESTORE_SCHEMA.md) | Firestore collections, identity, reservation data and current rules |
+| [ROADMAP.md](ROADMAP.md) | Implemented milestones, planned scope and release acceptance criteria |
+| [TODO.md](TODO.md) | Unchecked verification, security, engineering and release tasks |
+| [CHANGELOG.md](CHANGELOG.md) | Historical record of completed repository milestones (not a test log) |
+| [FIREBASE_BILLING_RUNBOOK.md](FIREBASE_BILLING_RUNBOOK.md) | Firebase billing, Functions deployment, monitoring, cost and safe shutdown runbook |
+| [AUDIT_ROADMAP.md](AUDIT_ROADMAP.md) | Audit coverage, integrity boundaries and proposed security-hardening stages |
 
 ## Seating and planning
 
 | Document | Purpose |
 | --- | --- |
-| `PLANNING_ENGINE.md` | Product behavior, recommendation philosophy, explainability, and teacher control |
-| `SEATING_ENGINE.md` | Technical algorithm notes, API, historical constraints, and extension rules |
-| `PLANNING_ENGINE_ROADMAP.md` | Implemented engine capabilities, testing and hardening, future objectives, and product boundaries |
+| [PLANNING_ENGINE.md](PLANNING_ENGINE.md) | Product behavior, recommendation philosophy, explainability, and teacher control |
+| [SEATING_ENGINE.md](SEATING_ENGINE.md) | Technical algorithm notes, API, historical constraints, and extension rules |
+| [PLANNING_ENGINE_ROADMAP.md](PLANNING_ENGINE_ROADMAP.md) | Implemented engine capabilities, testing and hardening, future objectives, and product boundaries |
 
 ## Internationalization
 
 | Document | Purpose |
 | --- | --- |
-| `INTERNATIONALIZATION.md` | Localization architecture, locale initialization and persistence, bilingual UI coverage, translation rules, testing, and remaining work |
+| [INTERNATIONALIZATION.md](INTERNATIONALIZATION.md) | Localization architecture, locale initialization and persistence, bilingual UI coverage, translation rules, testing, and remaining work |
 
 ## Development continuity
 
 | Document | Purpose |
 | --- | --- |
-| `AI_CONTEXT.md` | Compact technical context for AI-assisted development, current architecture, security boundaries, and development priorities |
-| `START_NEW_CHAT.md` | Current development handoff, recovery instructions, working conventions, and verification commands |
-| `DECISIONS.md` | Numbered architecture and product decisions, design rationale, and durable engineering principles |
-| `CONTRIBUTING.md` | Development workflow, emulator usage, testing, security, commit standards, and documentation practices |
-| `DEVELOPER_PROFILE.md` | Project portfolio narrative, demonstrated engineering skills, and development philosophy |
-| `ClassRoom_Development_Handoff_2026-10-22.md` | Historical development checkpoint for school operating hours and room reservations (2026-10-22) |
+| [AI_CONTEXT.md](AI_CONTEXT.md) | Detailed AI handoff: current source state, callables, boundaries and development rules |
+| [START_NEW_CHAT.md](START_NEW_CHAT.md) | Short new-chat entry point, Git checks and continuation rules |
+| [DECISIONS.md](DECISIONS.md) | Numbered architecture and product decisions, design rationale, and durable engineering principles |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development workflow, emulator usage, testing, security, commit standards, and documentation practices |
+| [DEVELOPER_PROFILE.md](DEVELOPER_PROFILE.md) | Project portfolio narrative, demonstrated engineering skills, and development philosophy |
+| [ClassRoom_Development_Handoff_2026-10-22.md](ClassRoom_Development_Handoff_2026-10-22.md) | Historical snapshot dated 2026-10-22; not an authoritative current status |
+
+## Current implementation checkpoint and release boundary
+
+At the source checkpoint used for this documentation sweep, the committed application includes Vue 3, Firebase Auth/Firestore, role-aware multi-school administration, class teacher assignments, student account and own-seat access, a framework-independent seating recommendation engine, printable Excel export, English/Japanese UI, school operating hours and time zones, and individual/weekly room reservations with backend conflict checks. The reviewed `functions/index.js` exposes **22 callable Functions**. These are **committed-source descriptions**, not freshly executed end-to-end results or confirmation of deployed backend services.
+
+The remaining pre-release review includes privileged client-side membership changes, legacy `/artifacts/` Firestore access, client-created audit event integrity, regression coverage/CI, export and error localization, and explicit Firebase security, billing and deployment checks. Spanish and Italian remain **proposed future locales**; the current UI is English/Japanese. The intended first production Firestore dataset starts **fresh**, without copying emulator/legacy records, and this decision does **not** authorize wiping any existing live database. GitHub Pages frontend publication and Firebase Functions/rules/indexes deployment are separate.
+
+For the actual next tasks see [TODO.md](TODO.md) and [ROADMAP.md](ROADMAP.md); for production safety see [FIREBASE_BILLING_RUNBOOK.md](FIREBASE_BILLING_RUNBOOK.md). None of these planning documents authorizes implementation or deployment by itself.
 
 ## Source of truth
 
-When documents conflict about the current implementation,
-use this order:
+For questions about **what the application currently does**, use this order:
 
-1. Current source code, Cloud Functions, Firestore rules,
-   and relevant application configuration
-2. `README.md` and `README.ja.md`
-3. `PROJECT_CONTEXT.md` and `ARCHITECTURE.md`
-4. `FIRESTORE_SCHEMA.md` and specialized technical documents
-5. `ROADMAP.md` / `TODO.md`
-6. `CHANGELOG.md` and historical notes
+1. Current code, Firestore rules/indexes, callable Functions, and application/deployment configuration.
+2. Relevant automated tests **together with their observed results**, emulator checks or verified runtime behavior; a test file alone is not a passing result.
+3. [ARCHITECTURE.md](ARCHITECTURE.md), [FIRESTORE_SCHEMA.md](FIRESTORE_SCHEMA.md), [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) and applicable specialized technical documents, checked against source.
+4. The aligned English/Japanese root READMEs as public-facing product summaries, not security or backend authority.
+5. [ROADMAP.md](ROADMAP.md) and [TODO.md](TODO.md) for intended next work, not evidence it is done.
+6. [CHANGELOG.md](CHANGELOG.md) and dated historical notes for past checkpoints.
 
-Automated tests and verified runtime behavior provide
-supporting evidence of implementation correctness.
-
-`DECISIONS.md` records approved architecture and product
-decisions, including their rationale. If the implementation
-conflicts with an approved decision, investigate and document
-the discrepancy rather than silently changing the decision
-or assuming the implementation is correct.
+For **why a design was chosen**, consult [DECISIONS.md](DECISIONS.md). If a current implementation differs from an approved decision, investigate and explicitly document the divergence rather than treating either as automatically correct.
 
 `AI_CONTEXT.md` and `START_NEW_CHAT.md` summarize the current
 project state for development continuity. They must remain
@@ -84,13 +83,9 @@ Roadmap and backlog entries describe planned work and must
 not be treated as implemented functionality without
 verification.
 
-`Project Markdown.md` at the repository root is a historical
-pointer and is not current project planning.
+`Project Markdown.md` at the repository root is a historical pointer, not current planning. The former `MIGRATION_PROGRESS.md` document and legacy student-copy script were retired during the documentation/migration cleanup; do not cite or recreate them as current instructions. Historical references to past UI or data migrations are not directions to migrate emulator records into the first production dataset.
 
-Dated development handoff documents are historical snapshots.
-They preserve the context of their recorded checkpoints but
-must not override the current implementation or maintained
-development handoff.
+The dated `ClassRoom_Development_Handoff_2026-10-22.md` preserves its original milestone context. It must not override current source, `AI_CONTEXT.md` or `START_NEW_CHAT.md`.
 
 ## Synchronization rule
 
@@ -123,8 +118,7 @@ For substantial documentation updates:
    and consistency with related documents.
 7. Commit the verified changes after authorization.
 
-Do not overwrite existing documentation, commit, push,
-or deploy changes without the required approval.
+Do not overwrite existing documentation, commit, push, deploy, change billing, reset emulators, or modify/delete production data without explicit approval for the relevant operation. Use small, reviewable changes and stage only intended files.
 
 ### Synchronize with development milestones
 
@@ -156,14 +150,17 @@ plans during a documentation synchronization update.
 
 Record changes in development priorities explicitly.
 
+### Post-synchronization consistency review
+
+After the index is committed, separately review and approve any final corrections across documents rather than silently changing unrelated files. In particular:
+
+- Replace the now-expired documentation-commit tasks in `AI_CONTEXT.md` (Immediate development priorities) and `START_NEW_CHAT.md` (Where to continue) with the actual next verification/security work.
+- Review source checkpoints and stale product-status claims without rewriting historical dates. In `ROADMAP.md`/`TODO.md`, retain unchecked **release-validation** tasks even when a documentation-only synchronization has been completed.
+- Reconcile small cross-document wording/technical inconsistencies only after checking the exact source (for example, class/audit lifecycle descriptions and scheduling language). Preserve approved design decisions and historical checkpoints.
+- Check relative links, EN/JA README alignment and whether documents clearly distinguish implemented code, tested behavior, committed source and deployment status.
+
+This consistency review is a pending documentation QA step, **not** a completed application audit, CI run or production sign-off.
+
 ### Verification metadata
 
-Update verification dates and repository commit references
-only after reviewing the relevant document against the
-corresponding implementation.
-
-During an incremental documentation update, individual
-documents may have different verification dates.
-
-Updating the documentation index does not establish that
-every referenced document has been verified.
+Update a document's verification date or commit reference only after reviewing that document against the corresponding source. An index inventory review does not update the individual documents' verification dates. Preserve earlier valid checkpoints and record later changes with their real scope.

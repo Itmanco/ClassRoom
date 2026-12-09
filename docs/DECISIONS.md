@@ -175,7 +175,7 @@ Examples:
 
 ## D027 — Class teacher assignments use school membership identities
 
-**Current implementation choice:** Classes store `teacherUids` (one or more assigned teachers) and `mainTeacherUid` (when set, one of the assigned teachers). A separate teacher-profile collection is not needed for the current assignment flow; an authorized `getClassTeacherDirectory` callable resolves the relevant teacher records.
+**Current implementation choice:** Classes store `teacherUids` (zero or more assigned teachers) and `mainTeacherUid` (when set, one of the assigned teachers). A separate teacher-profile collection is not needed for the current assignment flow; an authorized `getClassTeacherDirectory` callable resolves the relevant teacher records.
 
 **Reason:** Reuse the canonical membership/Auth identity and explicitly scope class access instead of duplicating a second authoritative teacher identity.
 

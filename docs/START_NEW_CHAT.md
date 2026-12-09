@@ -102,7 +102,7 @@ The `.firebaserc` default project is `classroom-b81c6`; verify project and endpo
 
 ## 8. Where to continue
 
-1. **Documentation:** Finish `START_NEW_CHAT.md` review/commit, then synchronize `DOCUMENTATION_INDEX.md`; finally perform a cross-document consistency review. These are process steps, not approvals to commit.
+1. **Documentation:** The 19 planned synchronization milestones were committed through `bb6a24b`. Complete the separate post-synchronization consistency review; keep current handoffs aligned with subsequent verified implementation changes. Do not repeat already completed documentation-commit tasks.
 2. **Application after documentation:** Review current `TODO.md` and `ROADMAP.md`. Verify appropriate lint/build/rules/callable/UI tests; prioritize remaining membership, legacy Firestore and audit integrity boundaries before any production release.
 3. **Sources to open:** `AI_CONTEXT.md` for detailed AI context; `PROJECT_CONTEXT.md`, `ARCHITECTURE.md`, `FIRESTORE_SCHEMA.md`, `DECISIONS.md` for authority/ownership; `CONTRIBUTING.md` for workflow; `INTERNATIONALIZATION.md`, `SEATING_ENGINE.md` and scheduling documents for specialized behavior. `DOCUMENTATION_INDEX.md` is the navigation index, not a substitute for current source.
 

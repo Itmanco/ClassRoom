@@ -146,7 +146,7 @@ Preserve saved emulator data. For isolated tests, use separate disposable fixtur
 
 ## Immediate development priorities (not approvals to implement)
 
-1. Finish documentation synchronization (`AI_CONTEXT.md`, `START_NEW_CHAT.md`, `DOCUMENTATION_INDEX.md`) and review cross-document consistency.
+1. Complete the post-synchronization documentation consistency review, then keep handoff and technical documents aligned with verified code changes; the 19 planned documentation synchronization milestones are already committed (through `bb6a24b`).
 2. Verify relevant lint/build/rules/callable/UI workflows and record reproducible results without unintended data changes.
 3. Address remaining membership, legacy Firestore and audit-integrity boundaries before production.
 4. Add targeted seating-engine tests and CI; review export/localization and reservation edge cases.

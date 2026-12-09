@@ -97,7 +97,7 @@ Note: membership audit writes are currently allowed to authorized Admin clients.
 
 Current source includes the following event paths. Their presence does **not** certify every variant, actor field, or lifecycle edge case:
 
-- [x] `class.created` and `class.updated` during direct class saves (`classService.js`)
+- [x] `class.created` for new class saves in `classService.js`. That service also contains a `class.updated` branch, but current `firestore.rules` deny client updates to existing classes; do **not** count that branch as an authorized direct-update path.
 - [x] `class.updated` for reservation-aware class changes and `class.archived` for safe archive (`functions/index.js`)
 - [x] `seatingPlan.created`, `seatingPlan.updated`, `seatingPlan.archived`, and `seatingPlan.reactivated` (`seatingPlanService.js`)
 - [x] `school.operatingHours.updated` and `school.timeZone.updated` in authorized callable Functions
